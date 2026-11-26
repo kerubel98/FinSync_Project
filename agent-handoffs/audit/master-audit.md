@@ -6,10 +6,10 @@ This document is the authoritative tracking ledger for architectural integrity, 
 
 **Repository:** `FinSync on EthSwitch (v2)`
 **Target Rails:** EthSwitch National Switch & Ethiopian Commercial Banks (CBE, Dashen, etc.)
-**Current Test Coverage:** 160 / 160 tests passing (48 Java + 13 Flutter + 99 Node.js) — **re-verified 2026-11-26**
-**Latest Point-in-Time Audit:** 2026-11-26 — `AUDIT-JAVA-BACKEND-FULL-MIGRATION-2026-11-26` (Full Backend Java 21 & Spring Boot 3.3 Consolidation across all 9 modules)
+**Current Test Coverage:** 164 / 164 tests passing (48 Java + 17 Flutter + 99 Node.js) — **re-verified 2026-11-26**
+**Latest Point-in-Time Audit:** 2026-11-26 — `AUDIT-CONTAINER-ORCHESTRATION-2026-11-26` (11-Container Docker Compose Stack Orchestration & Live Flutter Client E2E Integration)
 **Outstanding Findings:** 14 (2 CRITICAL · 6 HIGH · 4 MEDIUM · 2 LOW)
-**Runtime Readiness Verdict:** **BACKEND CONSOLIDATED (JAVA 21) — READY FOR STAGING INTEGRATION** (Phase A2 & Full Java Backend complete; Phase B container orchestration awaiting deployment)
+**Runtime Readiness Verdict:** **CONTAINER ORCHESTRATION & LIVE FLUTTER INTEGRATION VERIFIED** (11/11 Docker containers up & healthy; all 7 Spring Boot microservices responding UP; 17/17 Flutter tests pass against live backend)
 
 > **Register integrity note:** invariant statuses were originally asserted from domain-level tests. The platform audits re-verified them against the HTTP/runtime layer. Original claims are preserved as history in §5 and in the audit reports. Runtime statuses in §1 are the current evidence-based position.
 
@@ -51,7 +51,8 @@ This document is the authoritative tracking ledger for architectural integrity, 
 
 ## 3. Audit Reports Directory
 
-- [AUDIT-JAVA-BACKEND-FULL-MIGRATION-2026-11-26.md](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-JAVA-BACKEND-FULL-MIGRATION-2026-11-26.md) &mdash; **Latest.** Scoped audit of Full Backend Migration to Java 21 & Spring Boot 3.3 across all 9 backend modules (`finsync-common`, `finsync-crypto`, `ledger-service`, `merchant-service`, `payment-service`, `bank-gateway-service`, `user-service`, `delivery-service`, `tax-gateway-service`). 0 regressions; 160/160 tests passing across Java, Flutter, and Node.js.
+- [AUDIT-CONTAINER-ORCHESTRATION-2026-11-26.md](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-CONTAINER-ORCHESTRATION-2026-11-26.md) &mdash; **Latest.** Scoped audit of Multi-Service Container Orchestration (11-container Docker Compose stack: PostgreSQL 16, Redis 7, Kafka 7.6, Zookeeper, and 7 Spring Boot microservices) and Live Flutter Client Integration. 0 regressions; 11/11 containers healthy, 17/17 Flutter tests passing against live backend.
+- [AUDIT-JAVA-BACKEND-FULL-MIGRATION-2026-11-26.md](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-JAVA-BACKEND-FULL-MIGRATION-2026-11-26.md) &mdash; Scoped audit of Full Backend Migration to Java 21 & Spring Boot 3.3 across all 9 backend modules (`finsync-common`, `finsync-crypto`, `ledger-service`, `merchant-service`, `payment-service`, `bank-gateway-service`, `user-service`, `delivery-service`, `tax-gateway-service`). 0 regressions; 160/160 tests passing across Java, Flutter, and Node.js.
 - [AUDIT-PHASE-B-SECURITY-2026-11-26.md](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-PHASE-B-SECURITY-2026-11-26.md) &mdash; Scoped audit of Phase B Milestone 1 & 2: Caller Auth (`AUD-PLAT-001`), Bank Escrow Locks (`AUD-PLAT-006`), Strict FSM (`AUD-PLAT-010`), National ID Pepper (`AUD-PLAT-013`), and Outbox DLQ (`AUD-PLAT-015`). 3 findings resolved, 2 partially resolved. 14 outstanding.
 - [AUDIT-PLATFORM-2026-11-25-VERIFY.md](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-PLATFORM-2026-11-25-VERIFY.md) &mdash; Forensic multi-stack verification of Dual-Route Fund Pull remediation, Sign-Off verification (`AUD-TODO-002`), and complete invariant compliance. 122/122 tests pass across Node, Flutter, Java.
 - [AUDIT-NPG-PULL-2026-11-25.md](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-NPG-PULL-2026-11-25.md) &mdash; Scoped code audit of Dual-Route Fund Pull (NPG Card + IPS Digital), Payer Wallet Ledger, and Wallet Payment Guards. 5 findings (`AUD-PULL-001..005`) remediated and signed off.

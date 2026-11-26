@@ -1,0 +1,133 @@
+# FinSync on EthSwitch — Git Ignore Rules
+# -------------------------------------------------------------
+
+# --- User & Existing Rules ---
+.agents/
+node_modules/
+.env
+rescesoures/
+
+# --- Environment & Credentials ---
+.env*.local
+.env.development
+.env.test
+.env.production
+*.env
+*.pem
+*.key
+*.keystore
+*.jks
+*.p12
+*.pfx
+secrets/
+
+# --- Java & Maven ---
+target/
+**/target/
+*.class
+*.jar
+*.war
+*.ear
+*.nar
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
+hs_err_pid*
+replay_pid*
+
+# --- Flutter & Dart ---
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins
+**/.flutter-plugins
+.flutter-plugins-dependencies
+**/.flutter-plugins-dependencies
+.packages
+**/.packages
+build/
+**/build/
+ephemeral/
+.pub-cache/
+.pub/
+
+# --- Node.js & TypeScript ---
+**/node_modules/
+dist/
+**/dist/
+coverage/
+**/coverage/
+.nyc_output/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+.pnpm-store/
+
+# --- Docker & Local Data Volumes ---
+postgres-data/
+redis-data/
+kafka-data/
+zookeeper-data/
+data/
+dump.rdb
+
+# --- IDEs & Code Editors ---
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+
+# Eclipse
+.classpath
+.project
+.settings/
+
+# Sublime / Vim
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# --- Operating System Files ---
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+ehthumbs_vista.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Linux
+.directory
+.Trash-*
+
+# --- Logs & Runtime Artifacts ---
+*.log
+logs/
+*.pid
+*.seed
+*.pid.lock
+*.tmp
+*.bak
+temp/
+tmp/

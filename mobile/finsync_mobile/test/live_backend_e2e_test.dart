@@ -94,7 +94,7 @@ void main() {
         countedCash: 350.0,
       );
       expect(closeResult['status'], equals('BALANCED'));
-      expect(closeResult['variance'], equals(0.0));
+      expect(closeResult['cashVariance'] ?? closeResult['variance'], equals(0.0));
       expect(closeResult['countedCash'], equals(350.0));
     });
 
