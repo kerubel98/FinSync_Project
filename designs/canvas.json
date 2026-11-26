@@ -1,0 +1,68 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Payer: confirm payment"
+    },
+    "Home.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Payer: home"
+    },
+    "Cashier.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Cashier: collect payment"
+    },
+    "Accounts.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: overview"
+    },
+    "Escrow.dc.html": {
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Delivery provider: orders"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-04T09:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "maxW": 2200,
+      "text": "FinSync on EthSwitch: core screens",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Home.dc.html",
+    "Cashier.dc.html",
+    "Accounts.dc.html",
+    "Escrow.dc.html"
+  ],
+  "pages": [],
+  "title": "FinSync App Designs v2"
+}

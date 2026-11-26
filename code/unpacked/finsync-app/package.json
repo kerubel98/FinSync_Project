@@ -1,0 +1,28 @@
+{
+  "name": "finsync",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "services/*"
+  ],
+  "scripts": {
+    "start": "node start-all.js",
+    "start:all": "node start-all.js",
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm test --workspaces --if-present",
+    "test:e2e": "node --test test/*.test.js",
+    "dev:up": "docker compose up -d",
+    "dev:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.10",
+    "typescript": "^5.5.4"
+  },
+  "dependencies": {
+    "@types/ioredis": "^4.28.10",
+    "@types/pg": "^8.23.1",
+    "ioredis": "^6.0.0",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.23.1"
+  }
+}

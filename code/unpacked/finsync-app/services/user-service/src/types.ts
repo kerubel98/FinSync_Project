@@ -1,0 +1,4 @@
+export enum Role { COMMON_USER = "COMMON_USER", MERCHANT = "MERCHANT", DELIVERY_AGENT = "DELIVERY_AGENT", ADVERTISER = "ADVERTISER", ADMIN = "ADMIN" }
+export enum KYCStatus { UNVERIFIED = "UNVERIFIED", PENDING = "PENDING", VERIFIED = "VERIFIED", REJECTED = "REJECTED" }
+export enum ProofType { OVER_18 = "OVER_18", VERIFIED_HUMAN = "VERIFIED_HUMAN", VERIFIED_MERCHANT = "VERIFIED_MERCHANT" }
+export interface ZKProof { type: ProofType; proof: string; issuedAt: string }

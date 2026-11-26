@@ -1,0 +1,16 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true
+  },
+  "files": [],
+  "references": [
+    { "path": "services/bank-gateway-service" },
+    { "path": "services/delivery-service" },
+    { "path": "services/ledger-service" },
+    { "path": "services/merchant-service" },
+    { "path": "services/payment-service" },
+    { "path": "services/tax-gateway-service" },
+    { "path": "services/user-service" }
+  ]
+}

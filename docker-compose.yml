@@ -1,0 +1,239 @@
+# FinSync on EthSwitch — Multi-Service Container Orchestration
+# Orchestrates PostgreSQL, Redis, Kafka, and all 7 Java 21 / Spring Boot 3.3 Microservices.
+
+networks:
+  finsync-net:
+    driver: bridge
+
+volumes:
+  pgdata:
+  redisdata:
+
+services:
+  # ============================================================================
+  # 1. CORE INFRASTRUCTURE (ACID Persistence, Distributed Nonces, Outbox Queue)
+  # ============================================================================
+  postgres:
+    build:
+      context: .
+      dockerfile: infra/postgres/Dockerfile
+    container_name: finsync-postgres
+    networks:
+      - finsync-net
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: finsync
+      POSTGRES_PASSWORD: finsync_dev_only
+      POSTGRES_DB: finsync
+      POSTGRES_HOST_AUTH_METHOD: "trust"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finsync -d finsync"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: finsync-redis
+    networks:
+      - finsync-net
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.0
+    container_name: finsync-zookeeper
+    networks:
+      - finsync-net
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    restart: unless-stopped
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0
+    container_name: finsync-kafka
+    networks:
+      - finsync-net
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    restart: unless-stopped
+
+  # ============================================================================
+  # 2. FINSYNC JAVA 21 / SPRING BOOT 3.3 MICROSERVICES
+  # ============================================================================
+
+  user-service:
+    build:
+      context: ./backend
+      target: user-service
+    container_name: finsync-user-service
+    networks:
+      - finsync-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+    environment:
+      SERVER_PORT: 3001
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finsync
+      SPRING_DATASOURCE_USERNAME: finsync
+      SPRING_DATASOURCE_PASSWORD: finsync_dev_only
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      BANK_GATEWAY_URL: http://bank-gateway-service:3002
+      LEDGER_SERVICE_URL: http://ledger-service:3005
+    restart: unless-stopped
+
+  bank-gateway-service:
+    build:
+      context: ./backend
+      target: bank-gateway-service
+    container_name: finsync-bank-gateway-service
+    networks:
+      - finsync-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3002:3002"
+    environment:
+      SERVER_PORT: 3002
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finsync
+      SPRING_DATASOURCE_USERNAME: finsync
+      SPRING_DATASOURCE_PASSWORD: finsync_dev_only
+      LEDGER_SERVICE_URL: http://ledger-service:3005
+    restart: unless-stopped
+
+  payment-service:
+    build:
+      context: ./backend
+      target: payment-service
+    container_name: finsync-payment-service
+    networks:
+      - finsync-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+    ports:
+      - "3003:3003"
+    environment:
+      SERVER_PORT: 3003
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finsync
+      SPRING_DATASOURCE_USERNAME: finsync
+      SPRING_DATASOURCE_PASSWORD: finsync_dev_only
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      MERCHANT_SERVICE_URL: http://merchant-service:3004
+      BANK_GATEWAY_URL: http://bank-gateway-service:3002
+      LEDGER_SERVICE_URL: http://ledger-service:3005
+    restart: unless-stopped
+
+  merchant-service:
+    build:
+      context: ./backend
+      target: merchant-service
+    container_name: finsync-merchant-service
+    networks:
+      - finsync-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3004:3004"
+    environment:
+      SERVER_PORT: 3004
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finsync
+      SPRING_DATASOURCE_USERNAME: finsync
+      SPRING_DATASOURCE_PASSWORD: finsync_dev_only
+    restart: unless-stopped
+
+  ledger-service:
+    build:
+      context: ./backend
+      target: ledger-service
+    container_name: finsync-ledger-service
+    networks:
+      - finsync-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3005:3005"
+    environment:
+      SERVER_PORT: 3005
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finsync
+      SPRING_DATASOURCE_USERNAME: finsync
+      SPRING_DATASOURCE_PASSWORD: finsync_dev_only
+    restart: unless-stopped
+
+  delivery-service:
+    build:
+      context: ./backend
+      target: delivery-service
+    container_name: finsync-delivery-service
+    networks:
+      - finsync-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      bank-gateway-service:
+        condition: service_started
+    ports:
+      - "3006:3006"
+    environment:
+      SERVER_PORT: 3006
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finsync
+      SPRING_DATASOURCE_USERNAME: finsync
+      SPRING_DATASOURCE_PASSWORD: finsync_dev_only
+      BANK_GATEWAY_URL: http://bank-gateway-service:3002
+    restart: unless-stopped
+
+  tax-gateway-service:
+    build:
+      context: ./backend
+      target: tax-gateway-service
+    container_name: finsync-tax-gateway-service
+    networks:
+      - finsync-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3007:3007"
+    environment:
+      SERVER_PORT: 3007
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finsync
+      SPRING_DATASOURCE_USERNAME: finsync
+      SPRING_DATASOURCE_PASSWORD: finsync_dev_only
+    restart: unless-stopped
