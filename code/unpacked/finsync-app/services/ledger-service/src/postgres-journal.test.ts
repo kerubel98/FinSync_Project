@@ -90,6 +90,40 @@ test("PostgresJournalRepository - Posts balanced double-entry lines and verifies
     );
     const recvBalAfterFail = await repo.balance(journalId, "RECEIVABLE");
     assert.equal(recvBalAfterFail, 100, "Unbalanced batch must not modify balances");
+
+    // AUD-PLAT-012: Verify PostgreSQL deferred constraint trigger rejects raw unbalanced SQL at COMMIT
+    const { Pool } = await import("pg");
+    const rawPool = new Pool({
+      host: process.env.PGHOST ?? "localhost",
+      port: Number(process.env.PGPORT ?? 5433),
+      database: process.env.PGDATABASE ?? "finsync",
+      user: process.env.PGUSER ?? "finsync",
+      password: process.env.PGPASSWORD ?? "finsync_dev_only",
+    });
+    const client = await rawPool.connect();
+    try {
+      await assert.rejects(async () => {
+        await client.query("BEGIN");
+        const entryRes = await client.query(
+          `INSERT INTO journal_entries (journal_id, ref) VALUES ($1, $2) RETURNING entry_id`,
+          [journalId, `raw-unbal-${Date.now()}`]
+        );
+        const rawEntryId = entryRes.rows[0].entry_id;
+        await client.query(
+          `INSERT INTO posting_lines (entry_id, account, debit) VALUES ($1, 'RECEIVABLE', 250.00)`,
+          [rawEntryId]
+        );
+        await client.query(
+          `INSERT INTO posting_lines (entry_id, account, credit) VALUES ($1, 'SALES', 100.00)`,
+          [rawEntryId]
+        );
+        await client.query("COMMIT");
+      }, /INV-6 violation/);
+      await client.query("ROLLBACK").catch(() => {});
+    } finally {
+      client.release();
+      await rawPool.end();
+    }
   } finally {
     await repo.close();
   }

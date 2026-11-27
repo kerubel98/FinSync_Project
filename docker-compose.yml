@@ -237,3 +237,25 @@ services:
       SPRING_DATASOURCE_USERNAME: finsync
       SPRING_DATASOURCE_PASSWORD: finsync_dev_only
     restart: unless-stopped
+
+  balance-service:
+    build:
+      context: ./backend
+      target: balance-service
+    container_name: finsync-balance-service
+    networks:
+      - finsync-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      bank-gateway-service:
+        condition: service_started
+    ports:
+      - "3008:3008"
+    environment:
+      SERVER_PORT: 3008
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/finsync
+      SPRING_DATASOURCE_USERNAME: finsync
+      SPRING_DATASOURCE_PASSWORD: finsync_dev_only
+      BANK_GATEWAY_URL: http://bank-gateway-service:3002
+    restart: unless-stopped

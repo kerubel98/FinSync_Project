@@ -8,6 +8,15 @@ import { createHmac, randomUUID } from "crypto";
 const port = Number(process.env.PORT ?? 3006);
 const BANK_GATEWAY_URL = process.env.BANK_GATEWAY_URL ?? "http://localhost:3002";
 const JWT_SECRET = process.env.JWT_SECRET ?? "dev-only-secret-do-not-use-in-prod";
+const INTERNAL_SERVICE_SECRET = process.env.INTERNAL_SERVICE_SECRET ?? "dev-internal-service-secret";
+
+function createServiceToken(scope: string): string {
+  return createHmac("sha256", INTERNAL_SERVICE_SECRET).update(scope).digest("hex");
+}
+
+function allowSandboxFallback(): boolean {
+  return process.env.NODE_ENV !== "production" && process.env.ALLOW_SANDBOX_FALLBACK !== "false";
+}
 
 export interface LockResult { lockId: string; status: "LOCKED" | "FAILED"; reason?: string }
 export interface RailResult { ok: boolean; reason?: string; railRef?: string }
@@ -23,7 +32,10 @@ export const defaultEscrowClient: IEscrowGatewayClient = {
     try {
       const resp = await fetch(`${BANK_GATEWAY_URL}/api/v1/bank/lock`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Service-Token": createServiceToken("bank:escrow"),
+        },
         body: JSON.stringify({ from, amount, reference, expiresAt: expiresAt?.toISOString() }),
         signal: AbortSignal.timeout(1500),
       });
@@ -31,7 +43,10 @@ export const defaultEscrowClient: IEscrowGatewayClient = {
         return (await resp.json()) as LockResult;
       }
     } catch {
-      // Fallback for isolated unit tests / offline sandbox mode
+      // Bank gateway unreachable
+    }
+    if (!allowSandboxFallback()) {
+      return { lockId: "", status: "FAILED", reason: "Bank gateway unreachable (fail-closed)" };
     }
     return { lockId: `lock-${randomUUID()}`, status: "LOCKED" };
   },
@@ -39,7 +54,10 @@ export const defaultEscrowClient: IEscrowGatewayClient = {
     try {
       await fetch(`${BANK_GATEWAY_URL}/api/v1/bank/unlock`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Service-Token": createServiceToken("bank:escrow"),
+        },
         body: JSON.stringify({ lockId }),
         signal: AbortSignal.timeout(1500),
       });
@@ -49,7 +67,10 @@ export const defaultEscrowClient: IEscrowGatewayClient = {
     try {
       const resp = await fetch(`${BANK_GATEWAY_URL}/api/v1/bank/settle-split`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "X-Service-Token": createServiceToken("bank:escrow"),
+        },
         body: JSON.stringify({ lockId, splits }),
         signal: AbortSignal.timeout(1500),
       });
@@ -57,6 +78,9 @@ export const defaultEscrowClient: IEscrowGatewayClient = {
         return (await resp.json()) as RailResult;
       }
     } catch {}
+    if (!allowSandboxFallback()) {
+      return { ok: false, reason: "Bank gateway unreachable for split settlement (fail-closed)" };
+    }
     return { ok: true, railRef: `rail-settle-${lockId}` };
   },
 };

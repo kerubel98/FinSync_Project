@@ -20,6 +20,7 @@
         <module>user-service</module>
         <module>delivery-service</module>
         <module>tax-gateway-service</module>
+        <module>balance-service</module>
     </modules>
 
     <properties>

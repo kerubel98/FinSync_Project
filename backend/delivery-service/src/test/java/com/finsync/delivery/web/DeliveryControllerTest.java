@@ -1,10 +1,10 @@
 package com.finsync.delivery.web;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.finsync.common.domain.Money;
-import com.finsync.delivery.domain.*;
+import com.finsync.delivery.domain.CodeService;
+import com.finsync.delivery.domain.DeliveryQR;
+import com.finsync.delivery.ports.IBalanceServiceClient;
 import com.finsync.delivery.ports.IDeliveryRepository;
-import com.finsync.delivery.ports.IEscrowGatewayClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -35,7 +35,10 @@ class DeliveryControllerTest {
     private IDeliveryRepository repository;
 
     @MockBean
-    private IEscrowGatewayClient escrowClient;
+    private IBalanceServiceClient balanceServiceClient;
+
+    @MockBean
+    private CodeService codeService;
 
     @MockBean
     private DeliveryQR deliveryQR;
@@ -45,28 +48,34 @@ class DeliveryControllerTest {
         mockMvc.perform(get("/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
-                .andExpect(jsonPath("$.service").value("delivery-service"));
+                .andExpect(jsonPath("$.service").value("delivery-service"))
+                .andExpect(jsonPath("$.version").value("2.1"));
     }
 
     @Test
-    void testCreateDeliveryOrder() throws Exception {
-        given(escrowClient.lockFunds(any(), any(), any(), any()))
-                .willReturn(IEscrowGatewayClient.LockResult.locked("lock-999"));
+    void testCreateDeliveryOrderWithAutoReserve() throws Exception {
+        given(balanceServiceClient.reserve(any(), any(), any()))
+                .willReturn(new IBalanceServiceClient.ReserveResult(true, "res-555", null));
 
         var req = new DeliveryController.CreateDeliveryRequest(
-                "user-payer",
-                "merch-1",
+                "customer-1",
+                null,
+                "merchant-1",
+                new DeliveryController.PlaceDto("Bole", "Store 1", "+251911111111"),
+                new DeliveryController.PlaceDto("Kazanchis", "Apt 2", "+251911222222"),
+                new DeliveryController.ItemDto("Shoes", 1.0, "img-url"),
                 new DeliveryController.FeesPayload(BigDecimal.valueOf(200), BigDecimal.valueOf(30), BigDecimal.valueOf(10)),
                 new DeliveryController.GeoPointPayload(9.03, 38.74),
-                100.0
+                100.0,
+                true
         );
 
-        mockMvc.perform(post("/api/v1/deliveries")
+        mockMvc.perform(post("/api/v1/deliveries/request")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(req)))
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("FUNDS_LOCKED"))
-                .andExpect(jsonPath("$.lockId").value("lock-999"));
+                .andExpect(jsonPath("$.status").value("RESERVED"))
+                .andExpect(jsonPath("$.reserveId").value("res-555"));
     }
 
     @Test

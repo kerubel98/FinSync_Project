@@ -1,8 +1,22 @@
 import http from "node:http";
 import { InMemoryTaxAuthority, SaleReport, TaxNotice, TinResult } from "./itax-authority";
-import { randomBytes } from "crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 
 const port = Number(process.env.PORT ?? 3007);
+const MOR_WEBHOOK_SECRET = process.env.MOR_WEBHOOK_SECRET ?? (process.env.NODE_ENV === "production" ? "" : "dev-mor-webhook-secret");
+const INTERNAL_SERVICE_SECRET = process.env.INTERNAL_SERVICE_SECRET ?? (process.env.NODE_ENV === "production" ? "" : "dev-internal-service-secret");
+
+if (process.env.NODE_ENV === "production" && (!MOR_WEBHOOK_SECRET || !INTERNAL_SERVICE_SECRET)) {
+  throw new Error("FATAL: MOR_WEBHOOK_SECRET and INTERNAL_SERVICE_SECRET must be set in production");
+}
+
+function verifyHmacSignature(payload: string, signature: string | undefined, secret: string): boolean {
+  if (!signature || !secret) return false;
+  const expected = createHmac("sha256", secret).update(payload).digest("hex");
+  const sigBuf = Buffer.from(signature);
+  const expBuf = Buffer.from(expected);
+  return sigBuf.length === expBuf.length && timingSafeEqual(sigBuf, expBuf);
+}
 
 const knownTins = new Map<string, string>([
   ["TIN-ETH-CBE", "Commercial Bank of Ethiopia Commercial Division"],
@@ -47,8 +61,8 @@ export const server = http.createServer(async (req, res) => {
       if (!b.tin) return sendJson(res, 400, { error: "Missing TIN" });
 
       const result: TinResult = await taxAuthority.verifyTin(b.tin);
-      // Auto-register mock TINs starting with TIN- for developer sandbox
-      if (!result.valid && typeof b.tin === "string" && b.tin.startsWith("TIN-")) {
+      // Auto-register mock TINs starting with TIN- only in non-production sandbox mode
+      if (!result.valid && process.env.NODE_ENV !== "production" && process.env.SANDBOX_MODE !== "false" && typeof b.tin === "string" && b.tin.startsWith("TIN-")) {
         return sendJson(res, 200, {
           valid: true,
           tin: b.tin,
@@ -63,9 +77,44 @@ export const server = http.createServer(async (req, res) => {
     }
   }
 
+  // 1b. Ministry of Revenues (MOR) Signed TIN Verification Webhook (AUD-PLAT-007)
+  if (method === "POST" && url.pathname === "/api/v1/tax/tin/webhook") {
+    try {
+      const b = await parseBody(req);
+      const { merchantId, tin, legalName, decision } = b;
+      const sigHeader = req.headers["x-mor-signature"] as string | undefined;
+      if (!merchantId || !tin || !decision) {
+        return sendJson(res, 400, { error: "Missing required fields: merchantId, tin, decision" });
+      }
+      const signingPayload = `${merchantId}:${tin}:${decision}`;
+      if (!verifyHmacSignature(signingPayload, sigHeader, MOR_WEBHOOK_SECRET)) {
+        return sendJson(res, 401, { error: "Invalid or missing X-MOR-Signature" });
+      }
+      if (decision === "APPROVED") {
+        knownTins.set(tin, legalName ?? `MOR Verified Enterprise (${tin})`);
+      } else {
+        knownTins.delete(tin);
+      }
+      return sendJson(res, 200, {
+        acknowledged: true,
+        merchantId,
+        tin,
+        decision,
+        verifiedAt: new Date().toISOString(),
+      });
+    } catch (e: any) {
+      return sendJson(res, 500, { error: e.message });
+    }
+  }
+
   // 2. Report Electronic Sales Invoice (Fiscal Receipt Signing)
   if (method === "POST" && url.pathname === "/api/v1/tax/sales") {
     try {
+      const svcToken = req.headers["x-service-token"] as string | undefined;
+      if ((process.env.ENFORCE_INTERNAL_AUTH === "true" || svcToken !== undefined) &&
+          !verifyHmacSignature("tax:sales:report", svcToken, INTERNAL_SERVICE_SECRET)) {
+        return sendJson(res, 401, { error: "Invalid or missing X-Service-Token" });
+      }
       const b = await parseBody(req);
       const { merchantTin, paymentId, amount, itemCount } = b;
       if (!merchantTin || !paymentId || typeof amount !== "number") {

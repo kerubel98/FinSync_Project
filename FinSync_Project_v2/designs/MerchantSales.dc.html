@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sales</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+.f{font-family:Poppins,Inter,system-ui,sans-serif;color:#FFFFFF;box-sizing:border-box;display:flex;flex-direction:column;background:radial-gradient(circle at 12% 6%,rgba(242,116,33,.30) 0,transparent 40%),radial-gradient(circle at 92% 38%,rgba(211,211,211,.10) 0,transparent 38%),radial-gradient(circle at 20% 96%,rgba(242,116,33,.14) 0,transparent 36%),linear-gradient(165deg,#171E3D,#0F142A 60%,#0A0E1F)}
+.g{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:20px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.sel{border:2px solid #F27421}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:16px;background:#F27421;color:#0F142A;font:600 16px Poppins,Inter,system-ui,sans-serif}
+.b2{background:rgba(255,255,255,.1);color:#FFFFFF;border:1.5px solid rgba(255,255,255,.4)}
+.mut{color:#D3D3D3;font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.chip{font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px}
+.ok{background:rgba(255,255,255,.16);color:#FFFFFF}
+.wn{background:rgba(242,116,33,.22);color:#FF9B5E}
+.tabs{display:flex;padding:6px 8px 16px;background:rgba(255,255,255,.1);border-top:1px solid rgba(255,255,255,.2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.tab{flex:1;text-align:center;font-size:12px;color:#D3D3D3;padding:12px 0;min-height:44px}
+.on{color:#F27421;font-weight:700}
+.ln{border-top:1px solid rgba(255,255,255,.16)}
+.pad{padding:56px 20px 16px;flex:1;display:flex;flex-direction:column;gap:14px}
+.qr{background:#fff;border-radius:20px;padding:16px;text-align:center;color:#14201A}
+h1{margin:0;font-size:26px;font-weight:700}
+.in{display:block;width:100%;box-sizing:border-box;min-height:52px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;padding:0 14px;font:400 16px Poppins,Inter,system-ui,sans-serif}.in::placeholder{color:#D3D3D3}.lbl{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px}.pill{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid rgba(255,255,255,.35);font-size:14px}.pill.p1{background:#F27421;border-color:#F27421;color:#0F142A;font-weight:600}.dot{width:14px;height:14px;border-radius:7px;display:inline-block;flex:none}
+.seg{display:flex;gap:8px}.ph{background:rgba(255,255,255,.14);border-radius:14px;display:flex;align-items:center;justify-content:center;color:#D3D3D3;font-size:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.sw{font-size:12px;font-weight:700;padding:4px 12px;border-radius:14px;background:rgba(255,255,255,.16)}.sw.y{background:#F27421;color:#0F142A}
+</style>
+</helmet>
+<div class="f" style="width:390px;height:844px">
+<div class="pad" style="gap:12px">
+<h1>Books</h1><div class="seg" style="flex-wrap:wrap"><span class="pill p1" style="min-height:40px;padding:0 12px">Sales</span><span class="pill" style="min-height:40px;padding:0 12px">Payments</span><span class="pill" style="min-height:40px;padding:0 12px">Cash flow</span><span class="pill" style="min-height:40px;padding:0 12px">Tax</span><span class="pill" style="min-height:40px;padding:0 12px">Audit</span></div>
+<div class="g"><div class="mut">Last 7 days</div><div style="font-size:30px;font-weight:700;color:#F27421">ETB 84,300.00</div><div class="mut">214 orders · average ETB 394.00</div><div style="margin-top:8px"><svg viewBox="0 0 350 122" width="100%" height="110" role="img" aria-label="Sales for the last seven days, highest on Sunday"><rect x="10" y="47" width="34" height="52" rx="6" fill="rgba(255,255,255,.35)"/><text x="27" y="116" text-anchor="middle" font-size="11" fill="#D3D3D3">Mon</text><rect x="58" y="37" width="34" height="63" rx="6" fill="rgba(255,255,255,.35)"/><text x="75" y="116" text-anchor="middle" font-size="11" fill="#D3D3D3">Tue</text><rect x="106" y="53" width="34" height="46" rx="6" fill="rgba(255,255,255,.35)"/><text x="123" y="116" text-anchor="middle" font-size="11" fill="#D3D3D3">Wed</text><rect x="154" y="29" width="34" height="70" rx="6" fill="rgba(255,255,255,.35)"/><text x="171" y="116" text-anchor="middle" font-size="11" fill="#D3D3D3">Thu</text><rect x="202" y="20" width="34" height="79" rx="6" fill="rgba(255,255,255,.35)"/><text x="219" y="116" text-anchor="middle" font-size="11" fill="#D3D3D3">Fri</text><rect x="250" y="40" width="34" height="59" rx="6" fill="rgba(255,255,255,.35)"/><text x="267" y="116" text-anchor="middle" font-size="11" fill="#D3D3D3">Sat</text><rect x="298" y="10" width="34" height="90" rx="6" fill="#F27421"/><text x="315" y="116" text-anchor="middle" font-size="11" fill="#D3D3D3">Sun</text></svg></div></div>
+<div class="g"><b style="font-size:14px">How customers paid</b><div style="margin:8px 0"><div class="row mut"><span>In-store item QR</span><span>58%</span></div><div style="height:8px;background:rgba(255,255,255,.18);border-radius:5px;margin-top:4px"><div style="width:58%;height:8px;background:#F27421;border-radius:5px"></div></div></div><div style="margin:8px 0"><div class="row mut"><span>Cashier carts and tables</span><span>27%</span></div><div style="height:8px;background:rgba(255,255,255,.18);border-radius:5px;margin-top:4px"><div style="width:27%;height:8px;background:#F27421;border-radius:5px"></div></div></div><div style="margin:8px 0"><div class="row mut"><span>Delivery</span><span>15%</span></div><div style="height:8px;background:rgba(255,255,255,.18);border-radius:5px;margin-top:4px"><div style="width:15%;height:8px;background:#F27421;border-radius:5px"></div></div></div></div>
+<div class="g" style="padding:4px 16px"><div class="mut" style="padding-top:10px">Top items</div><div class="row" style="padding:11px 0"><div><b style="font-size:14px">Coffee beans, 1 kg</b><div class="mut">312 sold</div></div><b>ETB 140,400</b></div><div class="row ln" style="padding:11px 0"><div><b style="font-size:14px">Coffee</b><div class="mut">1,040 sold</div></div><b>ETB 156,000</b></div></div></div><div class="tabs"><div class="tab ">Overview</div><div class="tab ">Orders</div><div class="tab ">Items</div><div class="tab ">Cashiers</div><div class="tab on">Books</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

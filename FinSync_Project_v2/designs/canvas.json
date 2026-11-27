@@ -1,0 +1,389 @@
+{
+  "v": 3,
+  "attachments": {},
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Payer: confirm payment"
+    },
+    "Home.dc.html": {
+      "x": 470,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Payer: home"
+    },
+    "Cashier.dc.html": {
+      "x": 940,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Cashier: collect payment"
+    },
+    "Accounts.dc.html": {
+      "x": 1410,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: overview"
+    },
+    "Escrow.dc.html": {
+      "x": 1880,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "Delivery provider: orders"
+    },
+    "SignUp.dc.html": {
+      "x": 0,
+      "y": 1140,
+      "w": 390,
+      "h": 844,
+      "title": "Sign up"
+    },
+    "Kyc.dc.html": {
+      "x": 470,
+      "y": 1140,
+      "w": 390,
+      "h": 844,
+      "title": "KYC verification"
+    },
+    "ConnectBank.dc.html": {
+      "x": 940,
+      "y": 1140,
+      "w": 390,
+      "h": 844,
+      "title": "Connect bank"
+    },
+    "PullFunds.dc.html": {
+      "x": 1410,
+      "y": 1140,
+      "w": 390,
+      "h": 844,
+      "title": "Pull funds from bank"
+    },
+    "Delivery.dc.html": {
+      "x": 1880,
+      "y": 1140,
+      "w": 390,
+      "h": 844,
+      "title": "Track delivery (customer and merchant)"
+    },
+    "Receive.dc.html": {
+      "x": 2350,
+      "y": 1140,
+      "w": 390,
+      "h": 844,
+      "title": "Customer: scan to receive"
+    },
+    "AddExpense.dc.html": {
+      "x": 2820,
+      "y": 1140,
+      "w": 390,
+      "h": 844,
+      "title": "Add expense"
+    },
+    "Market.dc.html": {
+      "x": 0,
+      "y": 2324,
+      "w": 390,
+      "h": 844,
+      "title": "Payer: market"
+    },
+    "ItemDetail.dc.html": {
+      "x": 470,
+      "y": 2324,
+      "w": 390,
+      "h": 844,
+      "title": "Payer: item and discount request"
+    },
+    "Limits.dc.html": {
+      "x": 940,
+      "y": 2324,
+      "w": 390,
+      "h": 844,
+      "title": "Payer: spending limits"
+    },
+    "PayLater.dc.html": {
+      "x": 1410,
+      "y": 2324,
+      "w": 390,
+      "h": 844,
+      "title": "Pay Later request"
+    },
+    "Inventory.dc.html": {
+      "x": 1880,
+      "y": 2324,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: items"
+    },
+    "Cashiers.dc.html": {
+      "x": 2350,
+      "y": 2324,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: cashiers and governance"
+    },
+    "DayClose.dc.html": {
+      "x": 2820,
+      "y": 2324,
+      "w": 390,
+      "h": 844,
+      "title": "Cashier: close day"
+    },
+    "OrderBox.dc.html": {
+      "x": 0,
+      "y": 3508,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: order box"
+    },
+    "CourierBox.dc.html": {
+      "x": 470,
+      "y": 3508,
+      "w": 390,
+      "h": 844,
+      "title": "Courier: delivery box"
+    },
+    "PickupQR.dc.html": {
+      "x": 940,
+      "y": 3508,
+      "w": 390,
+      "h": 844,
+      "title": "Courier: pickup code"
+    },
+    "Dispatch.dc.html": {
+      "x": 1410,
+      "y": 3508,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: scan and dispatch"
+    },
+    "Handover.dc.html": {
+      "x": 1880,
+      "y": 3508,
+      "w": 390,
+      "h": 844,
+      "title": "Courier: handover"
+    },
+    "Approve.dc.html": {
+      "x": 2350,
+      "y": 3508,
+      "w": 390,
+      "h": 844,
+      "title": "Customer: approve delivery"
+    },
+    "NavPickup.dc.html": {
+      "x": 0,
+      "y": 4692,
+      "w": 390,
+      "h": 844,
+      "title": "Courier: go to merchant"
+    },
+    "NavDeliver.dc.html": {
+      "x": 470,
+      "y": 4692,
+      "w": 390,
+      "h": 844,
+      "title": "Courier: go to customer"
+    },
+    "MerchantStart.dc.html": {
+      "x": 0,
+      "y": 5876,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: business setup"
+    },
+    "MerchantTin.dc.html": {
+      "x": 470,
+      "y": 5876,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: verify business"
+    },
+    "MerchantAccounts.dc.html": {
+      "x": 940,
+      "y": 5876,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: settlement accounts"
+    },
+    "MerchantReady.dc.html": {
+      "x": 1410,
+      "y": 5876,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: ready to sell"
+    },
+    "MerchantSales.dc.html": {
+      "x": 0,
+      "y": 7100,
+      "w": 390,
+      "h": 844,
+      "title": "Books: sales"
+    },
+    "MerchantPayments.dc.html": {
+      "x": 470,
+      "y": 7100,
+      "w": 390,
+      "h": 844,
+      "title": "Books: payments"
+    },
+    "MerchantCashflow.dc.html": {
+      "x": 940,
+      "y": 7100,
+      "w": 390,
+      "h": 844,
+      "title": "Books: cash flow"
+    },
+    "MerchantTax.dc.html": {
+      "x": 1410,
+      "y": 7100,
+      "w": 390,
+      "h": 844,
+      "title": "Books: tax"
+    },
+    "AuditLog.dc.html": {
+      "x": 0,
+      "y": 8284,
+      "w": 390,
+      "h": 844,
+      "title": "Books: audit log"
+    },
+    "AddItem.dc.html": {
+      "x": 470,
+      "y": 8284,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: add item"
+    },
+    "TinError.dc.html": {
+      "x": 940,
+      "y": 8284,
+      "w": 390,
+      "h": 844,
+      "title": "Merchant: TIN not verified"
+    },
+    "AmharicPay.dc.html": {
+      "x": 1410,
+      "y": 8284,
+      "w": 390,
+      "h": 844,
+      "title": "Amharic sample: confirm payment (needs native review)"
+    }
+  },
+  "createdOnFiles": {
+    "at": "2026-11-04T09:00:00Z",
+    "v": 1
+  },
+  "designSystems": [],
+  "launch": {
+    "view": "canvas"
+  },
+  "notes": {
+    "t1": {
+      "kind": "title1",
+      "maxW": 2200,
+      "text": "FinSync on EthSwitch: core screens",
+      "w": 240,
+      "x": 0,
+      "y": -260
+    },
+    "t2": {
+      "x": 0,
+      "y": 880,
+      "text": "Onboarding, banks, delivery and expenses",
+      "kind": "title1",
+      "maxW": 3210
+    },
+    "t3": {
+      "x": 0,
+      "y": 2064,
+      "text": "Market, limits, Pay Later and merchant tools",
+      "kind": "title1",
+      "maxW": 3210
+    },
+    "t4": {
+      "x": 0,
+      "y": 3248,
+      "text": "Delivery flow: order box to approval",
+      "kind": "title1",
+      "maxW": 2740
+    },
+    "t5": {
+      "x": 0,
+      "y": 4432,
+      "text": "Maps: guiding the courier and following the item",
+      "kind": "title1",
+      "maxW": 860
+    },
+    "t6": {
+      "x": 0,
+      "y": 5616,
+      "text": "Merchant onboarding",
+      "kind": "title1",
+      "maxW": 1800
+    },
+    "t7": {
+      "x": 0,
+      "y": 6840,
+      "text": "Merchant books: sales follow-up",
+      "kind": "title1",
+      "maxW": 1800
+    },
+    "t8": {
+      "x": 0,
+      "y": 8024,
+      "text": "Audit, add item, errors and Amharic",
+      "kind": "title1",
+      "maxW": 1800
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Home.dc.html",
+    "Cashier.dc.html",
+    "Accounts.dc.html",
+    "Escrow.dc.html",
+    "SignUp.dc.html",
+    "Kyc.dc.html",
+    "ConnectBank.dc.html",
+    "PullFunds.dc.html",
+    "Delivery.dc.html",
+    "Receive.dc.html",
+    "AddExpense.dc.html",
+    "Market.dc.html",
+    "ItemDetail.dc.html",
+    "Limits.dc.html",
+    "PayLater.dc.html",
+    "Inventory.dc.html",
+    "Cashiers.dc.html",
+    "DayClose.dc.html",
+    "OrderBox.dc.html",
+    "CourierBox.dc.html",
+    "PickupQR.dc.html",
+    "Dispatch.dc.html",
+    "Handover.dc.html",
+    "Approve.dc.html",
+    "NavPickup.dc.html",
+    "NavDeliver.dc.html",
+    "MerchantStart.dc.html",
+    "MerchantTin.dc.html",
+    "MerchantAccounts.dc.html",
+    "MerchantReady.dc.html",
+    "MerchantSales.dc.html",
+    "MerchantPayments.dc.html",
+    "MerchantCashflow.dc.html",
+    "MerchantTax.dc.html",
+    "AuditLog.dc.html",
+    "AddItem.dc.html",
+    "TinError.dc.html",
+    "AmharicPay.dc.html"
+  ],
+  "pages": [],
+  "title": "FinSync App Designs v2"
+}

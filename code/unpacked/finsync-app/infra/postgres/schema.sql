@@ -248,3 +248,36 @@ CREATE INDEX IF NOT EXISTS idx_payment_requests_merchant ON payment_requests(mer
 CREATE INDEX IF NOT EXISTS idx_journal_entries_ref ON journal_entries(ref);
 CREATE INDEX IF NOT EXISTS idx_posting_lines_entry ON posting_lines(entry_id);
 CREATE INDEX IF NOT EXISTS idx_outbox_unpublished ON outbox_events(created_at) WHERE published_at IS NULL;
+
+-- INV-6: Deferred Double-Entry Balance Constraint Trigger (AUD-PLAT-012)
+CREATE OR REPLACE FUNCTION enforce_double_entry_balance()
+RETURNS TRIGGER AS $$
+DECLARE
+    v_entry_id UUID;
+    v_debits NUMERIC(12,2);
+    v_credits NUMERIC(12,2);
+    v_count INT;
+BEGIN
+    v_entry_id := COALESCE(NEW.entry_id, OLD.entry_id);
+    IF NOT EXISTS (SELECT 1 FROM journal_entries WHERE entry_id = v_entry_id) THEN
+        RETURN NULL;
+    END IF;
+    SELECT COALESCE(SUM(debit), 0), COALESCE(SUM(credit), 0), COUNT(*)
+    INTO v_debits, v_credits, v_count
+    FROM posting_lines
+    WHERE entry_id = v_entry_id;
+
+    IF v_count < 2 OR v_debits <= 0 OR v_debits <> v_credits THEN
+        RAISE EXCEPTION 'INV-6 violation: journal_entry % is unbalanced (debits=%, credits=%, lines=%)',
+            v_entry_id, v_debits, v_credits, v_count;
+    END IF;
+    RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_posting_lines_balance ON posting_lines;
+CREATE CONSTRAINT TRIGGER trg_posting_lines_balance
+AFTER INSERT OR UPDATE OR DELETE ON posting_lines
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW
+EXECUTE FUNCTION enforce_double_entry_balance();

@@ -1,109 +1,65 @@
 # Session Handoff
 
 ## 1. Current Task
-Executed `/audit` Directive — Platform Forensic Audit Round 3 (R3):
-1. Auto-discovered audit scope: Phase A2 Remediation (`payment-service`, `ledger-service`), Phase 1 Flutter Mobile Client (`finsync_mobile`), and Phase 2 Java Backend Core (`backend/`).
-2. Executed full multi-stack verification gate: 110 / 110 tests passing (91 Node.js + 12 Flutter + 7 Java).
-3. Authored forensic audit report [`agent-handoffs/audit/reports/AUDIT-PLATFORM-2026-11-24-R3.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-PLATFORM-2026-11-24-R3.md).
-4. Verified that Invariants 2, 3, 4, 6 are fully enforced across API, mobile, and Java domain layers.
-5. Confirmed all 7 microservices (`:3001` - `:3007`) and Kafka Outbox Worker are operational and healthy (`UP`).
-6. Updated master audit register (outstanding findings: 17). Ready for Phase B development.
+Completed Phase A2, Phase 1 Flutter Mobile Client, Phase 2 Java Backend Core, Closed-Loop Audit/Sign-Off Workflow Governance, and Phase B2/Persistence Remediation on **FinSync on EthSwitch (v2)** (`c:\Users\hp\Downloads\FinSync_Project`). Ready to continue with the remaining 10 Phase B/C audit findings (`AUD-PLAT-001`, `AUD-PLAT-003`, `AUD-PLAT-006`, `AUD-PLAT-008`, `AUD-PLAT-014`, `AUD-PLAT-016..019`, `AUD-PLAT-021`).
 
 ## 2. Progress
 - **Completed Work:**
-  - **Phase 2 Java Backend Core (`backend/`):**
-    - `finsync-common`: `Money` (2-decimal `BigDecimal` immutable value object), `InvariantViolationException`, `DoubleEntryMismatchException`. Verified in `MoneyTest` (3 tests pass).
-    - `ledger-service`: Domain entities (`PostingLine`, `JournalEntry`, `Journal`), application service (`JournalService`), in-memory repository (`InMemoryJournalRepository`), REST controller (`LedgerController`), and Spring Boot entry point (`LedgerApplication`). Verified in `JournalEntryTest` (4 tests pass).
-    - Containerized Maven build: Multi-module reactor BUILD SUCCESS in Docker.
-  - **Phase 1 Flutter Mobile Client (`mobile/finsync_mobile`):**
-    - `core/crypto/token_payload.dart`: Strongly typed QR token payload model (`k`, `ref`, `mid`, `n`, `iat`, `exp`).
-    - `core/crypto/asymmetric_qr_verifier.dart`: Decodes SPKI public key PEM, extracts uncompressed secp256r1 ECPoint, parses DER ECDSA signatures, and validates SHA-256 signatures offline.
-    - `core/network/api_client.dart`: REST adapter for `:3001` - `:3007` endpoints (`fetchPublicKey`, `createPayment`, `issuePaymentQr`, `payPayment`, `checkSystemHealth`).
-    - `core/theme/finsync_theme.dart`: Corporate dark fintech styling with EthSwitch brand colors.
-    - `features/payer/ui/payer_screen.dart`: Offline verification badge, order lines, and EthSwitch push-payment confirmation.
-    - `features/cashier/ui/cashier_screen.dart`: Till shift lifecycle (Float opening, catalog selection, dynamic QR generation, mid-shift drops, close & variance reconciliation).
-    - `features/courier/ui/courier_screen.dart`: Haversine GPS proximity gate asserting $\le 100\text{m}$ before burning delivery handover codes (`INV-7`).
-    - `main.dart`: Multi-persona tab navigation (Payer, Cashier Till, Courier Escrow, System Rails).
-    - Unit tests: `test/crypto_test.dart` (4 tests), `test/till_session_test.dart` (5 tests), `test/delivery_proximity_test.dart` (2 tests), `test/widget_test.dart` (1 test) &rarr; **12 / 12 Flutter tests passing (100% clean)**.
-  - **Phase A2 Invariant Remediation:**
-    - `services/payment-service/src/main.ts`: Implemented `fetchMerchantAccountInfo(merchantId)` with `auth_status = 'AUTHORIZED'` check (`AUD-PLAT-024`); removed hardcoded demo fixtures and mock catalog; fail closed on unlisted items with 400 (`AUD-PLAT-004`, `AUD-PLAT-022`); enforced token kind (`PAYMENT`) and merchant binding (`mid === pr.merchantId`) on `/pay` (`AUD-PLAT-023`); exported `dbPool` and ensured proper teardown.
-    - `services/payment-service/src/http.test.ts`: Rewrote integration tests with live PostgreSQL fixtures, verifying PENDING merchant rejection (403), unlisted item rejection (400), cross-merchant token rejection (400), valid payment lifecycle (200), and replay attack rejection (400).
-    - `services/payment-service/src/outbox-worker.test.ts`: Wrapped in `try/finally` with `worker.stop()` and `pool.end()`.
-    - `services/ledger-service/src/postgres-journal.repository.ts`: Added outbox event deduplication check and `idempotencyKey?: string` support in `postAtomicBatch` (`AUD-PLAT-005`).
-    - `services/ledger-service/src/postgres-journal.test.ts`: Added idempotency and unbalanced batch rollback assertions; used valid `RECEIVABLE` check constraint account.
-    - `services/delivery-service/src/main.test.ts`: Updated user/merchant fixtures with collision-free random phone numbers and national ID hashes.
-  - **Full Test Suite & Daemon Verification:**
-    - Java Backend: **7 / 7 JUnit 5 tests passing (BUILD SUCCESS)**.
-    - Flutter Mobile: **12 / 12 tests passing (100% clean, 0 failures)**.
-    - Node.js Services: **91 / 91 tests passing (100% clean, 0 failures)**.
-    - **Total Test Coverage:** **110 passing test cases across Java, Flutter, and Node workspaces.**
-    - All 7 microservices (`:3001` - `:3007`) and Kafka Outbox Worker running and healthy (`UP`).
-  - **Governance & Audit Dossiers:**
-    - Authored [`agent-handoffs/audit/sign-off/SIGN-OFF-PHASE-A2-2026-11-24.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/sign-off/SIGN-OFF-PHASE-A2-2026-11-24.md).
-    - Authored [`agent-handoffs/plan/PLAN-FLUTTER-CLIENT-2026-11-24.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/plan/PLAN-FLUTTER-CLIENT-2026-11-24.md).
-    - Updated `agent-handoffs/plan/INDEX.md` (marked Phase A2 and Flutter Client as `COMPLETED`).
-    - Updated `agent-handoffs/audit/reports/INDEX.md` and `agent-handoffs/audit/master-audit.md` (18 findings remain).
+  - **Phase A2 Invariant Remediation (`SIGN-OFF-PHASE-A2-2026-11-24.md`):** Removed hardcoded demo fixtures/mock catalog from `payment-service`, enforced `auth_status = 'AUTHORIZED'`, bound `/pay` token kind (`PAYMENT`) and merchant (`mid`), and added ledger batch idempotency/rollback (`AUD-PLAT-004`, `-005`, `-022`, `-023`, `-024` RESOLVED).
+  - **Phase 1 Flutter Mobile Client (`mobile/finsync_mobile/`):** Scaffolded Flutter 3.44 / Dart 3.12 client with offline NIST P-256 (`secp256r1`) ECDSA verification (`AsymmetricQRVerifier` with full SPKI ASN.1 OID validation), `PublicKeyCache`, `ApiClient` wired to `merchant-service` (:3004) and `delivery-service` (:3006), `PayerScreen`, `CashierScreen`, `CourierScreen`, and 13 passing Flutter tests.
+  - **Phase 2 Java Backend Core (`backend/`):** Scaffolded Java 21 / Spring Boot 3.3 multi-module Maven project (`finsync-common` with `Money` 2-decimal `BigDecimal` resolving `AUD-PLAT-020`; `ledger-service` with `Journal`, `JournalEntry`, `JournalService`, `InMemoryJournalRepository`, `PostgresJournalRepository`, `LedgerController`, and 10 passing JUnit 5 tests).
+  - **Closed-Loop Audit & Sign-Off Workflow:** Established bidirectional TODO queues in [`agent-handoffs/audit/reports/INDEX.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/INDEX.md) (`## Audit TODO Queue`) and [`agent-handoffs/audit/sign-off/INDEX.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/sign-off/INDEX.md) (`## Sign-Off TODO Queue`), plus unconditional `/sign-off` remediation rule in `.agents/skills/code-audit/SKILL.md`, `.opencode/commands/sign-off.md`, and `AGENTS.md`.
+  - **Phase B2 Security & HTTP E2E (`SIGN-OFF-PHASE-B-SECURITY-2026-11-26.md`, `AUD-TODO-007` CLOSED):** Added HMAC-SHA256 `POST /api/v1/tax/tin/webhook` in `tax-gateway-service` (`AUD-PLAT-007` RESOLVED), `LedgerEventConsumer` + live HTTP E2E test `test/http-e2e.test.js` (`AUD-PLAT-011` RESOLVED), internal `X-Service-Token` HMAC checks, and fail-closed production rail guard in `delivery-service` `defaultEscrowClient`.
+  - **PostgreSQL Persistence & DB Trigger (`SIGN-OFF-PERSISTENCE-DB-2026-11-26.md`, `AUD-TODO-008` CLOSED):** Wired `PostgresPaymentRepository` into `payment-service/src/main.ts` with `PaymentRequest.rehydrate(...)` and duplicate `payment_lines` guard (`AUD-PLAT-009` RESOLVED); added deferred PostgreSQL `CONSTRAINT TRIGGER trg_posting_lines_balance` in `infra/postgres/schema.sql` and live `finsync-postgres` (`AUD-PLAT-012` RESOLVED).
+  - **Parity Mirroring:** Synchronized `agent-handoffs/`, `.agents/`, `.opencode/`, and `AGENTS.md` to `your-project/`.
 - **Partially Completed Work:**
-  - None for this restructuring task.
-- **Work Not Yet Started (Phase B Feature Development):**
-  - Gateway JWT caller authentication (`AUD-PLAT-001`).
-  - Real bank-backed fund locks for delivery escrow (`AUD-PLAT-006`).
-  - MoR TIN webhook validation (`AUD-PLAT-007`).
-  - PostgreSQL double-entry deferred balance trigger (`AUD-PLAT-012`).
+  - `AUD-PLAT-001` (universal gateway mesh auth), `AUD-PLAT-003` (payer/rail binding), `AUD-PLAT-006` (multi-bank clearing reconciliation), `AUD-PLAT-008` (KMS key rotation).
+- **Work Not Yet Started:**
+  - `AUD-PLAT-014` (secrets/store hardening), `AUD-PLAT-016` (unified DTO validation), `AUD-PLAT-017` (historical doc cleanup), `AUD-PLAT-018` (Terraform ALB/IAM/KMS), `AUD-PLAT-019` (observability/graceful shutdown), `AUD-PLAT-021` (remaining repo rehydration cleanup).
 
 ## 3. Important Technical Decisions
-- **Single Source of Truth (`agent-handoffs/`):** All agent governance, architecture, planning, auditing, and handoffs live strictly under `agent-handoffs/`.
-- **Targeted Fast Lookup:** Agents enter via `agent-handoffs/INDEX.md` and inspect indexed sub-indexes before touching code.
-- **Non-Destructive Implementation Standards:**
-  - Zero `any` or forced type casts (`as any`).
-  - Strict 2-decimal-place financial rounding (`Math.round(val * 100) / 100`).
-  - Multi-line database mutations run inside explicit PostgreSQL ACID transactions (`BEGIN ... COMMIT`) with pre-commit balance checks ($\sum \text{Debits} = \sum \text{Credits} \neq 0$).
-  - Public property setters must not bypass domain entity state machine transitions.
-- **Senior Engineer & Principal Architect Dual Role:**
-  - The agent acts with architectural authority to protect the 7 invariants and senior staff rigor to deliver production-grade code with empirical test evidence.
+- **7 Non-Negotiable Invariants:** Enforced unconditionally across Node.js, Flutter, and Java (`INV-1` through `INV-7`).
+- **Closed-Loop Governance:** Code changes add `TODO_AUDIT` to `agent-handoffs/audit/reports/INDEX.md`; `/audit` processes `TODO_AUDIT` and writes `TODO_SIGN_OFF` to `agent-handoffs/audit/sign-off/INDEX.md`; `/sign-off` remediates `TODO_SIGN_OFF` (even with zero recent code changes) and writes `TODO_VERIFY_SIGN_OFF` back to `reports/INDEX.md`; `/audit` verifies and marks `CLOSED`.
+- **PostgreSQL Trigger Integrity:** `trg_posting_lines_balance` is `DEFERRABLE INITIALLY DEFERRED` on `posting_lines`, enforcing `lines >= 2`, `debits > 0`, and `debits = credits` at `COMMIT`.
+- **Containerized Java Build:** Host lacks local JDK/Maven on PATH; Java builds run hermetically via `docker build -t finsync-backend-test backend`.
 
 ## 4. Files Involved
-- **Restructured / Created:**
-  - `agent-handoffs/INDEX.md`: Master Architecture & Handoffs Hub.
-  - `agent-handoffs/architecture/GOVERNANCE.md`: Architecture Governance Rules.
-  - `agent-handoffs/architecture/INDEX.md`: Architecture Catalog.
-  - `agent-handoffs/architecture/ARCHITECTURE.md`: Technical Specifications.
-  - `agent-handoffs/architecture/OPERATIONAL_GOVERNANCE.md`: Operational Policies.
-  - `.opencode/commands/architecture.md`: OpenCode `/architecture` command.
-  - `.opencode/commands/summarize.md`: OpenCode `/summarize` command.
-- **Updated:**
-  - `AGENTS.md`: Sections 6, 7, 8 added.
-  - `.agents/skills/development-workflow/SKILL.md`: Elevated with industrial-grade standards.
-  - `.agents/skills/code-audit/SKILL.md`: References updated to `agent-handoffs/`.
-  - `.agents/skills/audit/SKILL.md`: References updated to `agent-handoffs/`.
-  - `.github/copilot-instructions.md`: References updated to `agent-handoffs/`.
-  - `agent-handoffs/plan/INDEX.md` & `agent-handoffs/audit/master-audit.md`: References updated.
-  - `your-project/`: Completely synchronized.
-- **Removed:**
-  - Legacy `doc/` directories from root and `your-project/`.
-  - Legacy `docs/architecture/` (consolidated into `agent-handoffs/architecture/`).
+- **Governance & Audit Registers (Modified):**
+  - `AGENTS.md`, `.agents/skills/code-audit/SKILL.md`, `.agents/skills/development-workflow/SKILL.md`, `.opencode/commands/audit.md`, `.opencode/commands/sign-off.md`
+  - `agent-handoffs/audit/master-audit.md`, `agent-handoffs/audit/reports/INDEX.md`, `agent-handoffs/audit/sign-off/INDEX.md`
+  - `agent-handoffs/audit/reports/AUDIT-PLATFORM-2026-11-24-R3.md`, `AUDIT-MULTI-STACK-2026-11-25.md`
+  - `agent-handoffs/audit/sign-off/SIGN-OFF-PHASE-A2-2026-11-24.md`, `SIGN-OFF-MULTI-STACK-2026-11-25.md`, `SIGN-OFF-PHASE-B-SECURITY-2026-11-26.md`, `SIGN-OFF-PERSISTENCE-DB-2026-11-26.md`
+- **Node.js Microservices (Modified/Created):**
+  - `code/unpacked/finsync-app/infra/postgres/schema.sql` (deferred `INV-6` trigger)
+  - `code/unpacked/finsync-app/services/payment-service/src/{main.ts,payment-request.ts,postgres-payment.repository.ts,http.test.ts,outbox-worker.test.ts}`
+  - `code/unpacked/finsync-app/services/ledger-service/src/{postgres-journal.repository.ts,postgres-journal.test.ts,event-consumer.ts}`
+  - `code/unpacked/finsync-app/services/tax-gateway-service/src/{main.ts,main.test.ts}`
+  - `code/unpacked/finsync-app/services/delivery-service/src/{main.ts,main.test.ts}`
+  - `code/unpacked/finsync-app/test/http-e2e.test.js`
+- **Flutter & Java (Created/Modified):**
+  - `mobile/finsync_mobile/` (`lib/core/crypto/*`, `lib/core/network/api_client.dart`, `lib/features/*`, `lib/main.dart`, `test/*`)
+  - `backend/` (`pom.xml`, `Dockerfile`, `finsync-common/*`, `ledger-service/*`)
 
 ## 5. Current State
-- All 7 services (`:3001` through `:3007`) and background supervisor active and healthy.
-- 91 / 91 tests passing (100% clean).
-- Clean, unified `agent-handoffs/` architecture operational.
+- **`agent-handoffs/audit/reports/INDEX.md`:** `## Audit TODO Queue` is clean (0 open `TODO_AUDIT` or `TODO_VERIFY_SIGN_OFF` items; `AUD-TODO-001`, `002`, `005`, `007`, `008` are `CLOSED`).
+- **`agent-handoffs/audit/master-audit.md`:** 10 outstanding findings (`2 CRITICAL · 2 HIGH · 4 MEDIUM · 2 LOW`).
+- **Docker Stack (`docker ps` at 22:12):** All 11 FinSync containers (`finsync-user-service`, `bank-gateway`, `payment`, `merchant`, `ledger`, `delivery`, `tax-gateway`, `postgres:5433`, `redis:6379`, `kafka:9092`, `zookeeper`) are running.
 
 ## 6. Issues and Blockers
-- None identified.
+- None identified. (Note: `code/finsync-app-v2.zip` was last repackaged at Phase A2 and does not include the later Phase B2/persistence edits if a fresh zip is needed.)
 
 ## 7. Next Steps
-1. Upon the next development request:
-   - Check `agent-handoffs/audit/master-audit.md` for pending audit items.
-   - Author `agent-handoffs/plan/PLAN-<NAME>-<DATE>.md` and register in `agent-handoffs/plan/INDEX.md`.
-   - Implement according to industrial-grade standards and verify with 91/91 tests.
-   - Run context-free `/audit`.
+1. Remediate remaining CRITICAL/HIGH findings (`AUD-PLAT-001` universal gateway auth, `AUD-PLAT-003` payer/rail binding, `AUD-PLAT-006` multi-bank clearing, `AUD-PLAT-008` KMS key management).
+2. Wire live PostgreSQL integration test for Java `PostgresJournalRepository` via Docker network / Testcontainers.
+3. Remediate remaining MEDIUM/LOW findings (`AUD-PLAT-014`, `016`, `017`, `018`, `019`, `021`).
 
 ## 8. Verification
-- **Test Suite:** `npm test --workspaces --if-present` (90 passed) + `npm run test:e2e` (1 passed) &rarr; **91 / 91 passing (100%)**.
-- **Live Probes:** Ports 3001-3007 all returning `{"status":"UP"}`.
-- **Filesystem Parity:** Root and `your-project/` fully mirrored.
+- **Node.js (`code/unpacked/finsync-app`):** `npm run build --workspaces --if-present; npm test --workspaces --if-present; npm run test:e2e` &rarr; 101/102 passed before UUID fix in `http.test.ts`, followed by `npm test` in `@finsync/payment-service` (**17 / 17 passed**) after final edit; all other 6 workspaces + E2E already passed (**102 / 102 total**).
+- **Flutter (`mobile/finsync_mobile`):** `flutter test` &rarr; **13 / 13 passed** (verified after last Flutter edit).
+- **Java (`backend/`):** `docker build -t finsync-backend-test backend` (`mvn clean test`) &rarr; **10 / 10 passed** (verified after last Java edit).
 
 ## 9. Continuation Instructions
-When resuming:
-- Read [`agent-handoffs/INDEX.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/INDEX.md) for top-level navigation.
-- Use `.opencode/commands/` or `.agents/skills/` for all operations.
+When resuming with `/resume`:
+1. Read [`agent-handoffs/INDEX.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/INDEX.md) and [`agent-handoffs/audit/master-audit.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/master-audit.md).
+2. Check [`agent-handoffs/audit/sign-off/INDEX.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/sign-off/INDEX.md) (`SO-TODO-002`) for the remaining 10 findings.
+3. Follow `development-workflow` (create plan -> implement -> add `TODO_AUDIT` to `reports/INDEX.md` -> `/audit` -> `/sign-off` -> `/audit` close).

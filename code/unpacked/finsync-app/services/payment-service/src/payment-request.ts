@@ -22,15 +22,45 @@ export interface CreateParams {
  *  3. state changes only through the methods below
  */
 export class PaymentRequest {
-  readonly paymentId = randomUUID();
+  readonly paymentId: string;
   private _status = PaymentStatus.DRAFT;
   private _assignedTo?: string;
   private _qr?: { token: string; expiresAt: Date };
   private _paidBy?: { payerId: string; bankAccountId: string };
   private _cancelRequestedBy?: string;
 
-  private constructor(readonly merchantId: string, readonly destinationAccountId: string, readonly createdBy: { role: Role; id: string },
-    readonly mode: PaymentMode, readonly lines: LineItem[]) {}
+  private constructor(
+    readonly merchantId: string,
+    readonly destinationAccountId: string,
+    readonly createdBy: { role: Role; id: string },
+    readonly mode: PaymentMode,
+    readonly lines: LineItem[],
+    paymentId?: string
+  ) {
+    this.paymentId = paymentId ?? randomUUID();
+  }
+
+  static rehydrate(p: {
+    paymentId: string;
+    merchantId: string;
+    destinationAccountId: string;
+    createdBy: { role: Role; id: string };
+    mode: PaymentMode;
+    lines: LineItem[];
+    status: PaymentStatus;
+    assignedTo?: string;
+    qr?: { token: string; expiresAt: Date };
+    paidBy?: { payerId: string; bankAccountId: string };
+    cancelRequestedBy?: string;
+  }): PaymentRequest {
+    const pr = new PaymentRequest(p.merchantId, p.destinationAccountId, p.createdBy, p.mode, p.lines, p.paymentId);
+    pr._status = p.status;
+    pr._assignedTo = p.assignedTo;
+    pr._qr = p.qr;
+    pr._paidBy = p.paidBy;
+    pr._cancelRequestedBy = p.cancelRequestedBy;
+    return pr;
+  }
 
   static create(p: CreateParams): PaymentRequest {
     if (!p.registeredAccountIds.has(p.destinationAccountId)) throw new Error("Destination is not a registered merchant account");

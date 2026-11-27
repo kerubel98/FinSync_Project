@@ -2,11 +2,17 @@ package com.finsync.delivery.domain;
 
 public enum DeliveryStatus {
     REQUESTED,
-    FUNDS_LOCKED,
-    MERCHANT_CONFIRMED,
-    PICKED_UP,
-    DELIVERED,
+    RESERVED,
+    ACCEPTED,
+    ASSIGNED,
+    PICKUP_PREPARED,
+    DISPATCHED,
+    IN_TRANSIT,
+    HANDOVER_STARTED,
+    APPROVED,
     SETTLED,
+    DECLINED,
     CANCEL_REQUESTED,
-    CANCELLED
+    CANCELLED,
+    DISPUTED
 }

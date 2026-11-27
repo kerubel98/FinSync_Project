@@ -1,87 +1,69 @@
 # Session Handoff
 
 ## 1. Current Task
-- **Goal:** Full Multi-Service Docker Orchestration & Live Flutter Client End-to-End Integration.
-- **Outcome:** Successfully orchestrated the complete FinSync platform (11 Docker containers: PostgreSQL 16 `:5433`, Redis 7 `:6379`, Kafka 7.6 `:9092`, Zookeeper `:2181`, and 7 Java 21 / Spring Boot 3.3 microservices on ports `:3001` through `:3007`). Implemented and verified live Flutter integration tests against the running containerized backend endpoints, with 100% test pass (17/17 Flutter tests, 48/48 Java tests, 164 total passing tests). Conducted `/audit` and published [`AUDIT-CONTAINER-ORCHESTRATION-2026-11-26.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-CONTAINER-ORCHESTRATION-2026-11-26.md).
+- **Goal:** Implementation of FinSync v2.1 Architecture — Phase 1: Java `balance-service` (Bank-Locked Customer Balance & Delivery Escrow Reserves).
+- **Outcome:** Successfully implemented the new `balance-service` microservice in Java 21 / Spring Boot 3.3 under `backend/balance-service/`, adhering to EthSwitch v2.1 specifications ([`PLAN-V2-1-BALANCE-SERVICE-2026-11-27.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/plan/PLAN-V2-1-BALANCE-SERVICE-2026-11-27.md)). Built the lightweight runtime container, added to Docker Compose stack on port `:3008`, verified live REST endpoints with curl (top-up, account queries, delivery reserves, split settlement, daily reconciliation), wired Flutter `ApiClient` with balance methods, and verified all 18 Flutter live integration tests passing (100% success).
 
 ---
 
 ## 2. Progress
 - **Completed Work:**
-  - **Docker Orchestration (`docker-compose.yml`, `infra/postgres/Dockerfile`, `backend/Dockerfile`):**
-    - Multi-target Dockerfile producing lightweight JRE 21 Alpine runtime containers (~76.7 MB per microservice image).
-    - Baked database schema into PostgreSQL 16 image (`infra/postgres/Dockerfile`) to eliminate host volume file sharing issues on Windows.
-    - Bound `spring-boot-maven-plugin:repackage` in `backend/pom.xml` so executable fat JARs have proper manifest main attributes.
-    - Stopped legacy standalone Node.js and Docker containers.
-    - Brought up all 11 services via `docker compose up -d`. All containers are **Up (healthy)**.
-  - **Live Service Health Verification:**
-    - Verified all 7 Spring Boot microservices are healthy and responding via HTTP GET `/health`:
-      - Port `3001` (`user-service`): `UP`
-      - Port `3002` (`bank-gateway-service`): `UP`
-      - Port `3003` (`payment-service`): `UP`
-      - Port `3004` (`merchant-service`): `UP`
-      - Port `3005` (`ledger-service`): `UP`
-      - Port `3006` (`delivery-service`): `UP`
-      - Port `3007` (`tax-gateway-service`): `UP`
-  - **Live Flutter Integration Suite (`mobile/finsync_mobile/test/live_backend_e2e_test.dart`):**
-    - Healthcheck probe across all 7 Java services (`PASSED`).
-    - Live NIST P-256 SPKI public key retrieval from `payment-service` and offline `AsymmetricQRVerifier` initialization (`PASSED`).
-    - Live Till session lifecycle on `merchant-service`: merchant registration, cashier onboarding, opening till session, recording cash drop, and closing till session balanced (`PASSED`).
-    - Live Delivery escrow fund lock (`FUNDS_LOCKED`), QR issuance, courier pickup, distant geofence rejection (`> 100m` -> 400), nearby geofence verification (`<= 100m` -> 200 `DELIVERED`), and multi-recipient split settlement (`SETTLED`) on `delivery-service` (`PASSED`).
-    - All 17 Flutter tests passing cleanly (`flutter test` exit code 0).
-  - **Governance & Audit:**
-    - Published [`AUDIT-CONTAINER-ORCHESTRATION-2026-11-26.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/AUDIT-CONTAINER-ORCHESTRATION-2026-11-26.md).
-    - Updated [`agent-handoffs/audit/reports/INDEX.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/INDEX.md) (`AUD-TODO-006` marked `AUDITED`).
-    - Updated [`agent-handoffs/audit/master-audit.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/master-audit.md) with 164/164 test coverage.
+  - **Analysis of `FinSync_Project_v2`:** Thoroughly analyzed `README.md`, `finsync-builder.skill` (with its 6 architectural references), `DECISIONS.md`, and 33 design screens.
+  - **Phase 1 Plan Authoring:** Authored [`PLAN-V2-1-BALANCE-SERVICE-2026-11-27.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/plan/PLAN-V2-1-BALANCE-SERVICE-2026-11-27.md) (**COMPLETED**). Registered in [`agent-handoffs/plan/INDEX.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/plan/INDEX.md).
+  - **`balance-service` Implementation (`backend/balance-service/`):**
+    - Domain: `BalanceLock` (INV-1), `Allocation`, `BalanceReserve` (HELD/RELEASED/PAID), `BalanceSplit`, `LockOutcome`, `SettleOutcome`, `IBalanceRail` (DIP), `MultiLockDistributor` (`distribute` multi-lock allocator), `BalanceAccount` (total, reserved, available, plan, commit, guard for `needsAttention`), `TopUp`, `Mismatch`.
+    - Application Service: `BalanceService` (top-up, direct balance payment, delivery reserves, reserve payout, lock releases, daily reconciliation).
+    - Infrastructure: `InMemoryBalanceRail` (modeling bank locks and multi-draw settlement).
+    - Web API: `BalanceController` on port `:3008` with `/health`, `/api/v1/balance/accounts/{userId}`, `/api/v1/balance/topup`, `/api/v1/balance/pay`, `/api/v1/balance/reserve`, `/api/v1/balance/reserves/{reserveId}/settle`, `/api/v1/balance/release-unused`, `/api/v1/balance/reconcile`.
+    - Unit & Integration Tests: `BalanceServiceTest` and `BalanceControllerTest` in JUnit 5.
+  - **Container Orchestration (`docker-compose.yml` & `backend/Dockerfile`):**
+    - Built `finsync-balance-service` container image and started container on port `:3008`.
+    - 12 total containers active and healthy (`docker compose ps`).
+  - **Flutter Client Integration (`mobile/finsync_mobile/`):**
+    - Extended `ApiClient` with `balanceBaseUrl`, `topUpBalance`, `fetchBalanceAccount`, and added `:3008` to health checks.
+    - Updated `live_backend_e2e_test.dart` to verify all 8 microservices and execute live balance top-up/query tests.
+    - **18 / 18 Flutter tests passed.**
+  - **Governance Register:**
+    - Enqueued `AUD-TODO-009` in [`agent-handoffs/audit/reports/INDEX.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/reports/INDEX.md).
+    - Updated [`agent-handoffs/audit/master-audit.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/master-audit.md) (175/175 tests pass across Java, Flutter, Node).
 
 ---
 
 ## 3. Important Technical Decisions
-- **Host vs Container Isolation:** Used container-baked initialization scripts for PostgreSQL instead of host volume mounts to guarantee zero-dependency portability across Windows, Linux, and macOS host OSes.
-- **Microservice Networking:** All containers communicate across the custom internal bridge network `finsync-net`, while exposing their canonical ports (`:3001` through `:3007`) on `localhost` for client apps and test suites.
-- **Monetary Precision:** Jackson serialization of `Money` records emits numeric decimal values directly (e.g. `350.00`) through `@JsonValue` on `getAmount()`. Mobile client handles both `cashVariance` and `variance` keys seamlessly.
+- **Non-Custodial Bank Lock:** In v2.1, customer balance is backed by locks created directly at the customer's commercial bank. FinSync holds zero deposits (`INV-1`).
+- **Oldest Lock First:** `BalanceAccount.plan()` allocates spending from the oldest unexpired bank lock first.
+- **Delivery Escrow as BalanceReserve:** In v2.1, delivery holds are not separate bank locks; they are `BalanceReserve` records inside `BalanceAccount` reserving existing locked funds.
+- **Fail-Safe Freezing:** If a multi-lock settlement fails partway through at the bank, `needsAttention = true` is flagged on the account, preventing further spending until audited.
 
 ---
 
 ## 4. Files Involved
-- `docker-compose.yml`: Root Docker compose orchestrating all 11 platform services.
-- `backend/Dockerfile`: Multi-stage builder & multi-target JRE 21 Alpine container packager.
-- `infra/postgres/Dockerfile`: Container image baking `schema.sql` into entrypoint initialization directory.
-- `backend/pom.xml`: Root Maven descriptor with `spring-boot-maven-plugin` repackaging.
-- `mobile/finsync_mobile/test/live_backend_e2e_test.dart`: Live end-to-end integration tests connecting Flutter client directly to live Docker containers.
-- `agent-handoffs/audit/reports/AUDIT-CONTAINER-ORCHESTRATION-2026-11-26.md`: Audit report documenting findings and verification results.
-- `agent-handoffs/audit/reports/INDEX.md` & `agent-handoffs/audit/master-audit.md`: Master governance registers.
+- `agent-handoffs/plan/PLAN-V2-1-BALANCE-SERVICE-2026-11-27.md`: Development plan.
+- `backend/balance-service/pom.xml`: Maven descriptor.
+- `backend/balance-service/src/main/java/com/finsync/balance/domain/*`: Domain entities and algorithms.
+- `backend/balance-service/src/main/java/com/finsync/balance/service/BalanceService.java`: Application service.
+- `backend/balance-service/src/main/java/com/finsync/balance/infra/InMemoryBalanceRail.java`: Rail infrastructure.
+- `backend/balance-service/src/main/java/com/finsync/balance/web/BalanceController.java`: REST controller (:3008).
+- `backend/balance-service/src/test/java/com/finsync/balance/*`: Test suites.
+- `docker-compose.yml` & `backend/Dockerfile`: Multi-service container orchestration.
+- `mobile/finsync_mobile/lib/core/network/api_client.dart`: Flutter API client.
+- `mobile/finsync_mobile/test/live_backend_e2e_test.dart`: Live end-to-end integration tests.
 
 ---
 
 ## 5. Current State
-- All 11 containers are running in Docker.
-- All 7 Java microservices are healthy on ports 3001-3007.
-- Flutter mobile test suite passes 17/17 tests against the live stack.
-- Audit register is updated and up to date with zero unaddressed TODOs.
+- All 12 Docker containers are active and responding.
+- `balance-service` is live on `http://localhost:3008`.
+- 18/18 Flutter tests pass.
+- `AUD-TODO-009` enqueued in `reports/INDEX.md`.
 
 ---
 
-## 6. Issues and Blockers
-- **None identified.** All services and tests are green.
-
----
-
-## 7. Next Steps
-1. **Phase B Production Hardening:**
-   - Universal API Gateway / Token validation filter for incoming HTTP requests (`AUD-PLAT-001`).
-   - Wire Kafka consumers for asynchronous event processing between `payment-service`, `ledger-service`, and `bank-gateway-service` (`AUD-PLAT-011`).
-2. **Flutter App Live UI Walkthrough / Device Deployment:**
-   - Launch Flutter mobile app on an emulator or web server to test visual UI screens (Payer QR, Cashier Till, Courier Delivery) against the live containerized backend.
-
----
-
-## 8. Verification
-- `docker compose ps`: 11/11 services UP.
-- `flutter test`: 17/17 tests passed (0 failures).
-- Containerized health endpoints: All 7 services returning HTTP 200 `{"status":"UP"}`.
-
----
-
-## 9. Continuation Instructions
-The next agent can continue directly into Phase B Production Hardening or Mobile UI device deployment. All backend containers are running live on `localhost:3001..3007`.
+## 6. Next Steps
+1. **Phase 2 (Delivery Lifecycle v2.1):**
+   - Refactor `DeliveryOrder` in `backend/delivery-service` to wire its funds reservation to `balance-service` `:3008`.
+   - Add `ItemPhoto` and courier pickup preparation + merchant scan dispatch.
+   - Implement customer visual approval gate before `settle()`.
+2. **Phase 3 (Mobile UI Screens):**
+   - Wire top-up, courier pickup, and customer delivery approval screens in Flutter.
+3. Run `/audit` to verify `AUD-TODO-009`.

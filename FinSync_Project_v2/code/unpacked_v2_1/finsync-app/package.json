@@ -1,0 +1,12 @@
+{
+  "name": "finsync",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["services/*"],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "dev:up": "docker compose up -d",
+    "dev:down": "docker compose down"
+  },
+  "devDependencies": { "typescript": "^5.5.4", "@types/node": "^20.14.10" }
+}

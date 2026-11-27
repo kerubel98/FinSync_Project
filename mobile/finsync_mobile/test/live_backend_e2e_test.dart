@@ -13,8 +13,8 @@ void main() {
       bankBaseUrl: 'http://localhost:3002',
     );
 
-    test('All 7 Java Spring Boot microservice health endpoints are UP in Docker', () async {
-      final ports = [3001, 3002, 3003, 3004, 3005, 3006, 3007];
+    test('All 8 Java Spring Boot microservice health endpoints are UP in Docker', () async {
+      final ports = [3001, 3002, 3003, 3004, 3005, 3006, 3007, 3008];
 
       for (final port in ports) {
         final resp = await http.get(Uri.parse('http://localhost:$port/health'));
@@ -22,6 +22,25 @@ void main() {
         final body = jsonDecode(resp.body) as Map<String, dynamic>;
         expect(body['status'], equals('UP'), reason: 'Port $port reported unhealthy');
       }
+    });
+
+    test('Live Bank-Locked Balance TopUp and Account Query on balance-service (:3008)', () async {
+      final userId = 'payer-eth-${DateTime.now().millisecondsSinceEpoch}';
+      final topUpResult = await client.topUpBalance(
+        userId: userId,
+        bankAccountId: 'acc-cbe-88',
+        bankRef: 'REF-BANK-888',
+        amount: 1000.0,
+      );
+      expect(topUpResult['status'], equals('LOCKED'));
+      expect(topUpResult['lockId'], isNotEmpty);
+
+      final account = await client.fetchBalanceAccount(userId);
+      expect(account['userId'], equals(userId));
+      expect(account['total'], equals(1000.0));
+      expect(account['available'], equals(1000.0));
+      expect(account['reserved'], equals(0.0));
+      expect(account['needsAttention'], isFalse);
     });
 
     test('Live NIST P-256 Public Key Retrieval and Mobile Verifier Initialization', () async {
@@ -179,6 +198,155 @@ void main() {
       );
       expect(settleResp.statusCode, equals(200));
       expect(jsonDecode(settleResp.body)['status'], equals('SETTLED'));
+    });
+
+    test('Live FinSync v2.1 Delivery Lifecycle: Item Photo, Dispatch QR, Privacy Views, Visual Approval Gate, BalanceReserve Split Settlement', () async {
+      final customerId = 'cust-v21-${DateTime.now().millisecondsSinceEpoch}';
+      final merchantId = 'merch-v21-store';
+      final courierId = 'courier-abebe-v21';
+
+      // 1. Top-up customer bank-locked balance on balance-service (:3008)
+      final topUp = await client.topUpBalance(
+        userId: customerId,
+        bankAccountId: 'acc-cbe-payer',
+        bankRef: 'REF-TOPUP-999',
+        amount: 500.0,
+      );
+      expect(topUp['status'], equals('LOCKED'));
+
+      // 2. Request delivery order with autoReserve: true on delivery-service (:3006)
+      // Fees: Item = 200, Delivery = 40, Service = 10 -> Total = 250 ETB
+      final orderRes = await client.requestDeliveryOrder(
+        customerId: customerId,
+        merchantId: merchantId,
+        itemTotal: 200.0,
+        deliveryFee: 40.0,
+        serviceFee: 10.0,
+        lat: 8.9957,
+        lng: 38.7892,
+        pickupArea: 'Bole Medhanialem',
+        dropoffArea: 'Kazanchis St',
+        itemName: 'Leather Shoes',
+        autoReserve: true,
+      );
+      final orderId = orderRes['orderId'] as String;
+      expect(orderId, isNotEmpty);
+      expect(orderRes['status'], equals('RESERVED'));
+      expect(orderRes['reserveId'], isNotEmpty);
+
+      // Verify balance-service has held the reserve: 250 reserved, 250 available
+      final balPre = await client.fetchBalanceAccount(customerId);
+      expect(balPre['total'], equals(500.0));
+      expect(balPre['reserved'], equals(250.0));
+      expect(balPre['available'], equals(250.0));
+
+      // 3. Merchant accepts the order -> ACCEPTED
+      final acceptRes = await client.acceptDeliveryOrder(orderId);
+      expect(acceptRes['status'], equals('ACCEPTED'));
+
+      // 4. Privacy: Unassigned Courier Portal View (shows areas & fee only; recipient address hidden)
+      final portalView = await client.fetchDeliveryPortalView(orderId);
+      expect(portalView['pickupArea'], equals('Bole Medhanialem'));
+      expect(portalView['dropoffArea'], equals('Kazanchis St'));
+      expect(portalView['courierFee'], equals(40.0));
+      expect(portalView.containsKey('dropoffAddress'), isFalse);
+
+      // 5. Courier assigns the order -> ASSIGNED
+      final assignRes = await client.assignDeliveryCourier(orderId, courierId);
+      expect(assignRes['status'], equals('ASSIGNED'));
+
+      // 6. Privacy: Assigned Courier View before dispatch (dropoff address masked!)
+      final courierPre = await client.fetchDeliveryCourierView(orderId, courierId);
+      final dropoffPre = courierPre['dropoff'] as Map<String, dynamic>;
+      expect(dropoffPre['address'], equals('Shown after dispatch'));
+
+      // 7. Courier prepares pickup with ItemPhoto (photo proof + 1-12 char alphanumeric itemId)
+      final prepareRes = await client.prepareDeliveryPickup(
+        orderId: orderId,
+        courierId: courierId,
+        photoRef: 'https://cdn.finsync.et/photos/shoes-item-1.jpg',
+        itemId: 'SHOE-001',
+      );
+      expect(prepareRes['status'], equals('PICKUP_PREPARED'));
+      final pickupToken = prepareRes['pickupToken'] as String;
+      expect(pickupToken, isNotEmpty);
+
+      // 8. Merchant scans courier's pickup QR to dispatch package -> DISPATCHED
+      final dispatchRes = await client.dispatchDeliveryOrder(
+        orderId: orderId,
+        token: pickupToken,
+        scannedByMerchantId: merchantId,
+      );
+      expect(dispatchRes['status'], equals('DISPATCHED'));
+      expect(dispatchRes['dispatched'], isTrue);
+
+      // 9. Privacy: Assigned Courier View after dispatch now reveals full dropoff address!
+      final courierPost = await client.fetchDeliveryCourierView(orderId, courierId);
+      final dropoffPost = courierPost['dropoff'] as Map<String, dynamic>;
+      expect(dropoffPost['address'], equals('Kazanchis Apt 5B'));
+
+      // 10. Courier starts transit -> IN_TRANSIT
+      final transitRes = await client.startDeliveryTransit(orderId, courierId);
+      expect(transitRes['status'], equals('IN_TRANSIT'));
+
+      // 11. Courier issues handover QR token
+      final handoverCodeRes = await client.issueDeliveryHandoverCode(orderId, 'COURIER');
+      final handoverToken = handoverCodeRes['handoverToken'] as String;
+      expect(handoverToken, isNotEmpty);
+
+      // 12. Distant customer scan (> 100m away at Bole) -> REJECTED, code not burned
+      expect(
+        () => client.startDeliveryHandover(
+          orderId: orderId,
+          token: handoverToken,
+          scannedBy: 'CUSTOMER',
+          lat: 9.0200,
+          lng: 38.7500, // far away
+        ),
+        throwsException,
+      );
+
+      // 13. Near customer scan (<= 100m at Kazanchis dropoff location) -> ACCEPTED, code burned -> HANDOVER_STARTED
+      final handoverRes = await client.startDeliveryHandover(
+        orderId: orderId,
+        token: handoverToken,
+        scannedBy: 'CUSTOMER',
+        lat: 8.9957,
+        lng: 38.7892,
+      );
+      expect(handoverRes['status'], equals('HANDOVER_STARTED'));
+
+      // 14. Invariant-7 Hardening Gate: Attempt to settle before customer visual approval MUST FAIL!
+      expect(
+        () => client.settleDeliveryOrder(
+          orderId: orderId,
+          merchantAccountId: 'merch-cbe-settle',
+          courierAccountId: 'courier-cbe-settle',
+          platformAccountId: 'platform-cbe-settle',
+        ),
+        throwsException,
+      );
+
+      // 15. Customer visually inspects goods against courier photo and approves payout -> APPROVED
+      final approveRes = await client.approveDelivery(orderId, customerId);
+      expect(approveRes['status'], equals('APPROVED'));
+
+      // 16. Payout Settlement: split payout authorized and executed against balance-service reserve
+      final settleRes = await client.settleDeliveryOrder(
+        orderId: orderId,
+        merchantAccountId: 'merch-cbe-settle',
+        courierAccountId: 'courier-cbe-settle',
+        platformAccountId: 'platform-cbe-settle',
+      );
+      expect(settleRes['status'], equals('SETTLED'));
+      final splits = settleRes['splits'] as List;
+      expect(splits.length, equals(3));
+
+      // 17. Verify final customer balance: 250 ETB paid out, 0 reserved, 250 available remaining!
+      final balPost = await client.fetchBalanceAccount(customerId);
+      expect(balPost['total'], equals(250.0));
+      expect(balPost['reserved'], equals(0.0));
+      expect(balPost['available'], equals(250.0));
     });
   });
 }

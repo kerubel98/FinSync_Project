@@ -6,12 +6,14 @@ class ApiClient {
   final String merchantBaseUrl;
   final String deliveryBaseUrl;
   final String bankBaseUrl;
+  final String balanceBaseUrl;
 
   ApiClient({
     this.paymentBaseUrl = 'http://localhost:3003',
     this.merchantBaseUrl = 'http://localhost:3004',
     this.deliveryBaseUrl = 'http://localhost:3006',
     this.bankBaseUrl = 'http://localhost:3002',
+    this.balanceBaseUrl = 'http://localhost:3008',
   });
 
   /// Fetch public key for offline QR verification
@@ -199,6 +201,7 @@ class ApiClient {
       'ledger-service (3005)': 'http://localhost:3005/health',
       'delivery-service (3006)': '$deliveryBaseUrl/health',
       'tax-gateway (3007)': 'http://localhost:3007/health',
+      'balance-service (3008)': '$balanceBaseUrl/health',
     };
 
     final result = <String, bool>{};
@@ -211,5 +214,215 @@ class ApiClient {
       }
     }
     return result;
+  }
+
+  /// Top-up customer bank-locked balance (v2.1 INV-1)
+  Future<Map<String, dynamic>> topUpBalance({
+    required String userId,
+    required String bankAccountId,
+    required String bankRef,
+    required double amount,
+  }) async {
+    final resp = await http.post(
+      Uri.parse('$balanceBaseUrl/api/v1/balance/topup'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'userId': userId,
+        'bankAccountId': bankAccountId,
+        'bankRef': bankRef,
+        'amount': amount,
+      }),
+    );
+    if (resp.statusCode != 201) {
+      throw Exception('TopUp failed: ${resp.body}');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  /// Query customer balance account (v2.1)
+  Future<Map<String, dynamic>> fetchBalanceAccount(String userId) async {
+    final resp = await http.get(Uri.parse('$balanceBaseUrl/api/v1/balance/accounts/$userId'));
+    if (resp.statusCode != 200) {
+      throw Exception('Fetch balance failed: ${resp.body}');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  // ==========================================
+  // Delivery v2.1 Endpoints
+  // ==========================================
+
+  Future<Map<String, dynamic>> requestDeliveryOrder({
+    required String customerId,
+    required String merchantId,
+    required double itemTotal,
+    required double deliveryFee,
+    required double serviceFee,
+    required double lat,
+    required double lng,
+    String? pickupArea,
+    String? dropoffArea,
+    String? itemName,
+    bool autoReserve = true,
+  }) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/request'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'customerId': customerId,
+        'merchantId': merchantId,
+        'fees': {
+          'itemTotal': itemTotal,
+          'deliveryFee': deliveryFee,
+          'serviceFee': serviceFee,
+        },
+        'destination': {'lat': lat, 'lng': lng},
+        'pickup': {'area': pickupArea ?? 'Bole', 'address': 'Bole Mall', 'phone': '+251911111111'},
+        'dropoff': {'area': dropoffArea ?? 'Kazanchis', 'address': 'Kazanchis Apt 5B', 'phone': '+251911222222'},
+        'item': {'name': itemName ?? 'Package', 'weightKg': 1.0, 'pictureRef': ''},
+        'autoReserve': autoReserve,
+      }),
+    );
+    if (resp.statusCode != 201) {
+      throw Exception('Create delivery failed: ${resp.body}');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> acceptDeliveryOrder(String orderId) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/accept'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'by': 'MERCHANT'}),
+    );
+    if (resp.statusCode != 200) throw Exception('Accept delivery failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> assignDeliveryCourier(String orderId, String courierId) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/assign'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'courierId': courierId}),
+    );
+    if (resp.statusCode != 200) throw Exception('Assign courier failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchDeliveryPortalView(String orderId) async {
+    final resp = await http.get(Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/portal-view'));
+    if (resp.statusCode != 200) throw Exception('Portal view failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> fetchDeliveryCourierView(String orderId, String courierId) async {
+    final resp = await http.get(Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/courier-view?courierId=$courierId'));
+    if (resp.statusCode != 200) throw Exception('Courier view failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> prepareDeliveryPickup({
+    required String orderId,
+    required String courierId,
+    required String photoRef,
+    required String itemId,
+  }) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/pickup/prepare'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'courierId': courierId,
+        'photoRef': photoRef,
+        'itemId': itemId,
+      }),
+    );
+    if (resp.statusCode != 200) throw Exception('Prepare pickup failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> dispatchDeliveryOrder({
+    required String orderId,
+    required String token,
+    required String scannedByMerchantId,
+  }) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/dispatch'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'token': token,
+        'scannedByMerchantId': scannedByMerchantId,
+      }),
+    );
+    if (resp.statusCode != 200) throw Exception('Dispatch failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> startDeliveryTransit(String orderId, String courierId) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/transit/start'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'by': courierId}),
+    );
+    if (resp.statusCode != 200) throw Exception('Start transit failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> issueDeliveryHandoverCode(String orderId, String by) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/handover/code'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'by': by}),
+    );
+    if (resp.statusCode != 200) throw Exception('Issue handover code failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> startDeliveryHandover({
+    required String orderId,
+    required String token,
+    required String scannedBy,
+    required double lat,
+    required double lng,
+  }) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/handover/start'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'token': token,
+        'scannedBy': scannedBy,
+        'gps': {'lat': lat, 'lng': lng},
+      }),
+    );
+    if (resp.statusCode != 200) throw Exception('Start handover failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> approveDelivery(String orderId, String byCustomerId) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/approve'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({'by': byCustomerId}),
+    );
+    if (resp.statusCode != 200) throw Exception('Approve delivery failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> settleDeliveryOrder({
+    required String orderId,
+    required String merchantAccountId,
+    required String courierAccountId,
+    required String platformAccountId,
+  }) async {
+    final resp = await http.post(
+      Uri.parse('$deliveryBaseUrl/api/v1/deliveries/$orderId/settle'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'merchantAccountId': merchantAccountId,
+        'courierAccountId': courierAccountId,
+        'platformAccountId': platformAccountId,
+      }),
+    );
+    if (resp.statusCode != 200) throw Exception('Settle delivery failed: ${resp.body}');
+    return jsonDecode(resp.body) as Map<String, dynamic>;
   }
 }

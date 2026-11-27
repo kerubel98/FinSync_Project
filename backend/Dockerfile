@@ -12,6 +12,7 @@ COPY bank-gateway-service ./bank-gateway-service
 COPY user-service ./user-service
 COPY delivery-service ./delivery-service
 COPY tax-gateway-service ./tax-gateway-service
+COPY balance-service ./balance-service
 
 # Build and package all microservices into executable JARs
 RUN mvn clean package -DskipTests
@@ -62,4 +63,10 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 FROM base-runner AS tax-gateway-service
 COPY --from=builder /build/tax-gateway-service/target/tax-gateway-service-0.3.0-SNAPSHOT.jar app.jar
 EXPOSE 3007
+ENTRYPOINT ["java", "-jar", "app.jar"]
+
+# 8. Balance Service (:3008)
+FROM base-runner AS balance-service
+COPY --from=builder /build/balance-service/target/balance-service-0.3.0-SNAPSHOT.jar app.jar
+EXPOSE 3008
 ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -2,556 +2,625 @@
 
 **Plan ID:** `PLAN-NPG-PULL-PAYMENT-2026-11-25`  
 **Date:** 2026-11-25  
-**Revised:** 2026-11-25 (Route Architecture Clarification)  
-**Status:** `PLANNED`  
+**Revised:** 2026-11-25 v4 — Correct prepaid balance model  
+**Status:** `COMPLETED`  
 **Author:** Principal Architect + Staff Engineer (Antigravity)  
 **Target Services:**  
-- `user-service` (:3001) — IPS Account Connect, KYC pack dispatch, card token vault (NPG)  
-- `bank-gateway-service` (:3002) — Dual-rail routing: NPG card pull + IPS account pull, fund lock → credit flow  
-- `ledger-service` (:3005) — EthSwitch-authorized payer credit ledger + balance control  
-- `payment-service` (:3003) — Payment API → EthSwitch settlement account routing (both rails)  
+- `user-service` (:3001) — Pull-fund endpoints, IPS account connect, NPG card tokenization  
+- `bank-gateway-service` (:3002) — NPG card rail + IPS digital rail; payment push to EthSwitch  
+- `ledger-service` (:3005) — Payer spendable balance (double-entry, EthSwitch-authority-gated)  
+- `payment-service` (:3003) — Payment push dispatch with two over-payment guards  
 
 **Governing Invariants:** INV-1, INV-2, INV-3, INV-4, INV-6  
 
 ---
 
-## 1. Route Architecture Overview
+## 1. The Core Model — Prepaid Spending Balance
 
-There are **two independent, parallel payment pull routes** through EthSwitch. They share the same downstream payer ledger and payment settlement path but differ in how the user authenticates and how funds are pulled.
+> [!IMPORTANT]
+> The money ACTUALLY moves from the user's bank into EthSwitch's settlement account on pull. FinSync records the resulting spendable balance. FinSync never holds money itself — funds sit at EthSwitch's settlement account (which is held at a participating bank, satisfying INV-1).
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                        FinSync Platform                             │
-│                                                                     │
-│  User registers ──► Chooses pull route:                            │
-│                                                                     │
-│   ┌─────────────────────────┐   ┌──────────────────────────────┐   │
-│   │  ROUTE A: NPG (Card)    │   │  ROUTE B: IPS (Digital)      │   │
-│   │  ATM Card PAN + CVV     │   │  Bank Account Connect        │   │
-│   │  Card network pull      │   │  KYC Pack → Bank auth        │   │
-│   │  Direct debit via switch│   │  → Redirect → Authorization  │   │
-│   └────────────┬────────────┘   └──────────────┬───────────────┘   │
-│                │                               │                   │
-│                └──────────────┬────────────────┘                   │
-│                               ▼                                    │
-│              EthSwitch Fund Lock → Payer Ledger Credit             │
-│              PAYER_BALANCE credited (EthSwitch authority)          │
-│                               │                                    │
-│                               ▼                                    │
-│              Payment via EthSwitch settlement account              │
-│              (2 over-payment guards on both routes)                │
-└─────────────────────────────────────────────────────────────────────┘
+PULL (top-up):
+  User's bank ──X ETB──► EthSwitch settlement account (at bank)
+  FinSync ledger: PAYER_BALANCE += X ETB
+
+PAYMENT (spend):
+  FinSync → EthSwitch: "pay Y ETB to merchant account"
+  EthSwitch validates → queues settlement
+  FinSync ledger: PAYER_BALANCE -= Y ETB
+
+SETTLEMENT (T+1 or batch):
+  EthSwitch → Merchant's bank: actual Y ETB transferred
+  (EthSwitch manages this; FinSync is notified for reconciliation)
+
+REPLENISHMENT:
+  When PAYER_BALANCE runs low → user pulls more from bank → cycle repeats
+```
+
+### Custody chain (INV-1 compliant)
+
+```
+ User's bank          EthSwitch settlement acct      Merchant's bank
+ (holds user funds)   (at a participating bank)      (receives payment)
+       │                        │                           │
+  Pull:│──────── X ETB ────────►│                           │
+       │                        │  FinSync records balance  │
+       │                        │                           │
+  Pay: │                        │──────── Y ETB ───────────►│ (T+1 settle)
+       │                        │  FinSync records debit    │
+```
+
+**FinSync never holds money.** `PAYER_BALANCE` in `ledger-service` is a real, spendable balance that mirrors funds sitting at EthSwitch's settlement account — not a lock or a promise.
+
+---
+
+## 2. Delivery Escrow — App-State Only (Separate Feature, No Changes)
+
+> [!NOTE]
+> Delivery balance hold is purely an app-layer state machine. No money moves, no bank or EthSwitch contact occurs at order time.
+
+| Event | What happens |
+|:---|:---|
+| User places delivery order | App sets `PaymentRequest.state = WAITING_DELIVERY`. Internal state only. |
+| Waiting | `PAYER_BALANCE` is **not debited yet**. No EthSwitch call. |
+| User scans delivery QR | App dispatches the payment push to EthSwitch for the first time. `PAYER_BALANCE` debited. |
+| 24-hour timeout | Business policy fires: auto-confirm or void. Payment push sent or cancelled. |
+
+**`delivery-service` requires zero changes from this plan.**
+
+---
+
+## 3. Route Architecture
+
+Two independent fund-pull routes feed the same `PAYER_BALANCE`:
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│                             FinSync Platform                               │
+│                                                                            │
+│  ┌──────────────────────────────┐    ┌──────────────────────────────────┐  │
+│  │  ROUTE A — NPG (Card)        │    │  ROUTE B — IPS (Digital Account) │  │
+│  │                              │    │                                  │  │
+│  │  User enters ATM card        │    │  One-time: Bank Account Connect  │  │
+│  │  PAN + CVV                   │    │  KYC Pack → Bank auth            │  │
+│  │                              │    │  → Redirect → connectionToken    │  │
+│  │  EthSwitch NPG card network  │    │                                  │  │
+│  │  debits issuing bank         │    │  EthSwitch IPS debits linked     │  │
+│  │  funds → settlement acct     │    │  bank acct → settlement acct     │  │
+│  └──────────────┬───────────────┘    └──────────────────┬───────────────┘  │
+│                 │                                        │                  │
+│                 └────────────────────┬───────────────────┘                  │
+│                                      ▼                                      │
+│            EthSwitch confirms fund receipt → notifies FinSync               │
+│            ledger-service: PAYER_BALANCE += pulled amount                   │
+│            (double-entry, EthSwitch authority JWT required)                 │
+│                                      │                                      │
+│                                      │  User pays merchant                  │
+│                                      ▼                                      │
+│            FinSync checks PAYER_BALANCE ≥ amount  [Guard 1]                 │
+│            FinSync sends payment push to EthSwitch  [Guard 2: nonce]        │
+│            EthSwitch validates → queues to merchant's bank                  │
+│            ledger-service: PAYER_BALANCE -= amount                          │
+│                                      │                                      │
+│                                      ▼  T+1 / batch settlement              │
+│            EthSwitch → Merchant bank: actual fund transfer                  │
+│            FinSync records settlement reconciliation                        │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## 2. Objective & Requirements
+## 4. Pre-Development Audit Check
 
-### 2.1 — ROUTE A: NPG Card Pull
-
-**What it is:** A standalone, independent pull route where the user provides their **ATM card PAN and CVV**. EthSwitch processes this through the **National Payment Gateway (NPG)** card network — no bank account linking or KYC redirect is required. This is a card-present-equivalent debit pull.
-
-**Flow:**
-1. User initiates a fund pull and selects "Card (NPG)" route.
-2. User provides **card PAN** and **CVV** (entered in-app, never stored; tokenized immediately).
-3. FinSync calls EthSwitch NPG card endpoint: `POST /npg/card/pull`.
-4. EthSwitch validates the card, debits the issuing bank via the card network.
-5. EthSwitch sends a fund lock confirmation to FinSync (`pullRef`).
-6. FinSync credits `PAYER_BALANCE` in `ledger-service` using EthSwitch authority.
-
-**Security note — PAN/CVV handling:**
-- PAN and CVV are **never logged or persisted**.
-- Tokenized to an `npgCardToken` (EthSwitch-issued single-use token) immediately on receipt.
-- The raw PAN/CVV traverses FinSync's API layer for the minimum possible time (tokenize-on-entry).
-
----
-
-### 2.2 — ROUTE B: IPS Digital Account Connect + Pull
-
-**What it is:** A digital account-to-account pull route using the **Instant Payment System (IPS)**. The user links their bank account to FinSync. This requires a one-time authorization handshake between FinSync/EthSwitch and the user's bank.
-
-**Account Connect sub-flow (one-time):**
-1. User registers and initiates Account Connect: provides bank code + account reference.
-2. FinSync packages a **KYC Pack** (signed JWT: hashed National ID + proofs) and submits to EthSwitch IPS.
-3. EthSwitch forwards the KYC pack to the user's bank.
-4. The bank sends an **authentication request** back to the user (OTP / bank app challenge).
-5. User completes authentication; bank redirects back to FinSync with an authorization decision.
-6. On **AUTHORIZED**: EthSwitch records authorization; FinSync stores a `connectionToken` (AES-256-GCM encrypted) for future pulls.
-7. On **REJECTED**: linked account stays `PENDING`; user may retry.
-
-**Fund Pull sub-flow (recurring, after account is authorized):**
-1. User initiates pull → `POST /api/v1/users/:userId/pull-funds`.
-2. FinSync calls EthSwitch IPS: `POST /ips/pull`.
-3. EthSwitch sends a **fund lock request** to the originating bank.
-4. Bank debits payer's account; signals EthSwitch.
-5. EthSwitch sends a **push webhook** to FinSync with `pullRef` and confirmed amount.
-6. FinSync verifies webhook HMAC-SHA256 signature + Redis idempotency → credits `PAYER_BALANCE`.
-
----
-
-### 2.3 — Shared: Payment via EthSwitch Settlement Account
-
-Regardless of which pull route credited the `PAYER_BALANCE`, payment works the same way for both:
-
-1. User initiates payment (via signed QR token — INV-4).
-2. `payment-service` checks `PAYER_BALANCE ≥ amount` (Guard 1).
-3. `payment-service` dispatches to EthSwitch settlement endpoint (Guard 2 — nonce).
-4. EthSwitch's settlement account acts as the central counterparty for participating banks.
-5. On settlement: `ledger-service` posts `DR PAYER_BALANCE / CR ETHSWITCH_SETTLEMENT`.
-
----
-
-## 3. Pre-Development Audit Check
-
-| Finding ID | Subsystem | Status | Relevance to this plan |
+| Finding ID | Subsystem | Status | Relevance |
 |:---|:---|:---|:---|
-| AUD-PLAT-006 | INV-1 (bank rail) | **PARTIAL** | Fund lock simulated in `delivery-service`; both new pull routes use real `IPaymentRail.lockFunds()` path — directly addresses this finding |
-| AUD-PLAT-001 | INV-5 (cashier auth) | PARTIAL | Auth gap — new payer endpoints must include bearer token gate |
-| AUD-JAVA-001..003 | Java backend | OPEN | Out of scope for Node services; no dependency |
-
-**Decision:** AUD-PLAT-006 is directly addressed by both pull routes. Auth gate (AUD-PLAT-001) will be added to all new payer-facing endpoints in the same implementation pass.
+| AUD-PLAT-006 | INV-1 (bank rail) | PARTIAL | Real `IPaymentRail.lockFunds()` path was never exercised for fund pull. This plan adds the actual pull rail call. Finding partially resolved. |
+| AUD-PLAT-001 | INV-5 (cashier auth) | PARTIAL | All new payer endpoints will add bearer token gate. |
+| AUD-JAVA-001..003 | Java backend | OPEN | Out of scope. |
 
 ---
 
-## 4. Invariant Constraints & Guardrails
+## 5. Invariant Constraints
 
 | Invariant | How it applies |
 |:---|:---|
-| **INV-1 — National Custody** | On NPG: issuing bank holds funds; EthSwitch debits via card network. On IPS: linked bank holds funds; EthSwitch lock-and-debit. FinSync **never holds the funds** — the `PAYER_BALANCE` ledger account is a *claim record* backed by an EthSwitch `pullRef`, not a deposit. |
-| **INV-2 — Beneficiary Lockdown** | Payment from pulled balance still flows only to authorized `MerchantAccount` destinations. User cannot direct to arbitrary accounts. |
-| **INV-3 — Authority of Price** | Pull amounts are user-specified top-ups. Payment amounts still resolve exclusively from inventory catalog (`IPriceSource`). |
-| **INV-4 — Asymmetric QR** | Pull-triggered payments still require a signed QR token at the payment-service boundary. |
-| **INV-6 — Double-Entry Balance** | Pull credit: `DR ETHSWITCH_PAYABLE / CR PAYER_BALANCE`. Payment debit: `DR PAYER_BALANCE / CR ETHSWITCH_SETTLEMENT`. ΣD = ΣC ≠ 0 enforced at PostgreSQL constraint level on every posting. |
+| **INV-1 — National Custody** | On pull: money moves to EthSwitch's settlement account (held at a participating bank). FinSync holds zero funds. `PAYER_BALANCE` mirrors the settlement account balance for this user. |
+| **INV-2 — Beneficiary Lockdown** | Payment pushes go only to authorized `MerchantAccount` destinations. Payer cannot direct to arbitrary accounts. |
+| **INV-3 — Authority of Price** | Pull amounts are user-requested top-ups. Payment amounts resolve exclusively from the inventory catalog (`IPriceSource`). |
+| **INV-4 — Asymmetric QR** | Every payment dispatch requires a valid signed QR token at payment-service boundary. |
+| **INV-6 — Double-Entry Balance** | Pull: `DR ETHSWITCH_FLOAT / CR PAYER_BALANCE`. Payment: `DR PAYER_BALANCE / CR MERCHANT_PAYABLE`. Settlement: `DR MERCHANT_PAYABLE / CR ETHSWITCH_SETTLEMENT`. ΣD = ΣC ≠ 0 at all times. |
 
 ---
 
-## 5. Architecture & Sequence Flows
+## 6. Detailed Sequence Flows
 
-### 5.1 — ROUTE A: NPG Card Pull (Sequence)
+### 6.1 — ROUTE A: NPG Card Pull (Synchronous)
 
-```
-User App    user-service    bank-gateway-service    EthSwitch NPG    Issuing Bank
-   │               │                │                     │                │
-   │── POST /pull-funds ────────────►│                     │                │
-   │   { route: "NPG",              │                     │                │
-   │     pan, cvv, amount,          │                     │                │
-   │     idempotencyKey }           │                     │                │
-   │               │                │                     │                │
-   │               │── Tokenize PAN/CVV (never persist)   │                │
-   │               │── Validate idempotencyKey (Redis)     │                │
-   │               │── pullFundsNPG(npgToken, amount) ────►│                │
-   │               │                │                     │── card debit ──►│
-   │               │                │                     │◄── approved ───│
-   │               │                │◄── { pullRef,       │                │
-   │               │                │     status:"LOCK_OK"}│               │
-   │               │◄── { pullRef } │                     │                │
-   │               │── POST /ledger/payer-credit           │                │
-   │               │   { userId, pullRef, amount,          │                │
-   │               │     ethswitchAuthority }              │                │
-   │               │── DR ETHSWITCH_PAYABLE                │                │
-   │               │── CR PAYER_BALANCE                    │                │
-   │◄── { balance }│                │                     │                │
-```
-
-### 5.2 — ROUTE B: IPS Account Connect (One-time, Sequence)
+User enters ATM card PAN + CVV. Money moves from card/bank to EthSwitch settlement account in real time.
 
 ```
-User App    user-service    bank-gateway-service    EthSwitch IPS    User's Bank
-   │               │                │                     │                │
-   │── POST /connect-account ───────►│                     │                │
-   │   { bankCode, accountRef }     │                     │                │
-   │               │── issueKYCPack()                      │                │
-   │               │── initiateIPSConnect(kycJWT) ────────►│                │
-   │               │                │                     │── KYC pack ───►│
-   │               │                │                     │◄── auth req ───│
-   │               │                │◄── { sessionId,     │                │
-   │               │                │     redirectUrl }   │                │
-   │◄── { redirectUrl }─────────────│                     │                │
-   │── [user visits redirectUrl]    │                     │                │
-   │── [user authenticates at bank] │                     │                │
-   │                                                      │◄── user auth ──│
-   │                                                      │── approved ───►│
-   │── POST /connect/callback ──────►│                     │                │
-   │   { sessionId, status:"AUTHORIZED", connectionToken } │                │
-   │               │── LinkedAccount.status = AUTHORIZED   │                │
-   │               │── Store encrypted connectionToken     │                │
-   │◄── { linkedAccountId, status }  │                    │                │
+User App     user-service     bank-gateway-service    EthSwitch NPG    Issuing Bank
+   │               │                  │                    │                │
+   │  POST /users/:id/pull-funds ─────►│                    │                │
+   │  { route:"NPG", pan, cvv,        │                    │                │
+   │    expiry, amount,               │                    │                │
+   │    idempotencyKey }              │                    │                │
+   │               ├─ Validate bearer token                 │                │
+   │               ├─ Validate idempotencyKey (Redis)        │                │
+   │               ├─ NPGCardTokenizer.tokenize(pan,cvv)    │                │
+   │               │  POST /npg/tokenize ───────────────────►│                │
+   │               │  ◄─ npgCardToken   [PAN/CVV discarded] │                │
+   │               ├─ pullFundsNPG(npgCardToken, amount) ───►│                │
+   │               │                  │                    ├─ debit card ───►│
+   │               │                  │                    │◄─ approved ─────│
+   │               │                  │  Money now in      │                │
+   │               │                  │  EthSwitch         │                │
+   │               │                  │  settlement acct   │                │
+   │               │                  │◄─ { pullRef,       │                │
+   │               │                  │    status:"OK",    │                │
+   │               │                  │    amount }        │                │
+   │               ├─ POST /ledger/payer-credit             │                │
+   │               │  { userId, pullRef, amount,            │                │
+   │               │    route:"NPG", ethswitchAuthorityJWT }│                │
+   │               │  Verify JWT → DR ETHSWITCH_FLOAT       │                │
+   │               │               CR PAYER_BALANCE         │                │
+   │◄─ { pullRef, newBalance }     │                        │                │
 ```
 
-### 5.3 — ROUTE B: IPS Fund Pull (Recurring, Sequence)
+---
+
+### 6.2 — ROUTE B: IPS Account Connect (One-Time Setup)
 
 ```
-User App    user-service    bank-gateway-service    EthSwitch IPS    User's Bank
-   │               │                │                     │                │
-   │── POST /pull-funds ────────────►│                     │                │
-   │   { route: "IPS",              │                     │                │
-   │     linkedAccountId, amount,   │                     │                │
-   │     idempotencyKey }           │                     │                │
-   │               │── Validate account AUTHORIZED         │                │
-   │               │── Validate idempotencyKey (Redis)     │                │
-   │               │── pullFundsIPS(connectionToken, amt) ►│                │
-   │               │                │                     │── fund lock ──►│
-   │               │                │                     │◄── approved ───│
-   │               │                │                     │                │
-   │               │  ◄── Async webhook push ─────────────│                │
-   │               │  POST /pull/webhook                   │                │
-   │               │  { pullRef, status:"CREDITED",        │                │
-   │               │    amount, userId, signature }        │                │
-   │               │── Verify HMAC-SHA256 signature        │                │
-   │               │── Check Redis idempotency (pullRef)   │                │
-   │               │── POST /ledger/payer-credit           │                │
-   │               │   { pullRef, amount, ethswitchAuth }  │                │
-   │               │── DR ETHSWITCH_PAYABLE                │                │
-   │               │── CR PAYER_BALANCE                    │                │
-   │◄── { balance } (via polling or push notification)    │                │
+User App     user-service     bank-gateway-service    EthSwitch IPS    User's Bank
+   │               │                  │                    │                │
+   │  POST /users/:id/connect-account ►│                    │                │
+   │  { bankCode, accountRef }        │                    │                │
+   │               ├─ issueKYCPack → signed JWT             │                │
+   │               ├─ initiateIPSConnect(kycJWT) ──────────►│                │
+   │               │                  │                    ├─ KYC pack ────►│
+   │               │                  │                    │◄─ auth request  │
+   │               │                  │◄─ { sessionId,     │                │
+   │               │                  │    redirectUrl }   │                │
+   │◄─ { redirectUrl, linkedAccountId }│                    │                │
+   │                                                       │                │
+   │  [User opens redirectUrl → authenticates at bank]     │                │
+   │                                                       │◄── user auth ──│
+   │                                                       │── AUTHORIZED ─►│
+   │  POST /connect/callback ──────────►│                   │                │
+   │  { sessionId, status:"AUTHORIZED", │                   │                │
+   │    connectionToken }              │                    │                │
+   │               ├─ Encrypt connectionToken (AES-256-GCM) │                │
+   │               ├─ ConnectedAccount.status = AUTHORIZED  │                │
+   │◄─ { linkedAccountId, status }     │                    │                │
 ```
 
-### 5.4 — Payment via EthSwitch Settlement (Both Routes, Sequence)
+---
+
+### 6.3 — ROUTE B: IPS Fund Pull (Recurring)
+
+Money moves from linked bank account to EthSwitch settlement account. Async confirmation via webhook.
+
+```
+User App     user-service     bank-gateway-service    EthSwitch IPS    User's Bank
+   │               │                  │                    │                │
+   │  POST /users/:id/pull-funds ─────►│                    │                │
+   │  { route:"IPS", linkedAccountId, │                    │                │
+   │    amount, idempotencyKey }       │                    │                │
+   │               ├─ Validate bearer token                 │                │
+   │               ├─ Validate account AUTHORIZED           │                │
+   │               ├─ Validate idempotencyKey (Redis)        │                │
+   │               ├─ pullFundsIPS(connectionToken, amount) ►│                │
+   │               │                  │                    ├─ debit acct ──►│
+   │               │                  │                    │  Money moves to │
+   │               │                  │                    │  EthSwitch      │
+   │               │                  │                    │  settlement     │
+   │               │                  │◄─ { pullRef,       │                │
+   │               │                  │    status:         │                │
+   │               │                  │    "PENDING" }     │                │
+   │◄─ { pullRef, status:"PENDING" }  │                    │                │
+   │                                                                        │
+   │  [Async: EthSwitch sends webhook once bank confirms debit]             │
+   │                                                                        │
+   │               │  POST /ips/webhook ────────────────────────────────────│
+   │               │  X-EthSwitch-Signature: <HMAC-SHA256> │                │
+   │               │  { pullRef, status:"SUCCESS",          │                │
+   │               │    amount, userId }                   │                │
+   │               ├─ Verify HMAC-SHA256 signature          │                │
+   │               ├─ Check Redis: pullRef seen? (idempotent)│               │
+   │               ├─ POST /ledger/payer-credit             │                │
+   │               │  DR ETHSWITCH_FLOAT  amount            │                │
+   │               │  CR PAYER_BALANCE    amount            │                │
+   │               ├─ Mark pullRef in Redis (TTL 48h)       │                │
+   │  [App notified of new balance via push/poll]           │                │
+```
+
+---
+
+### 6.4 — Payment Push to Merchant (Both Routes)
+
+User pays merchant. `PAYER_BALANCE` is debited. EthSwitch queues the merchant bank transfer.
 
 ```
 User App    payment-service    ledger-service    bank-gateway-service    EthSwitch
    │               │                 │                   │                   │
-   │── POST /pay ──►│                 │                   │                   │
+   │  POST /pay ──►│                 │                   │                   │
    │  { qrToken,   │                 │                   │                   │
-   │    source:"PAYER_BALANCE",       │                   │                   │
-   │    amount }   │                 │                   │                   │
-   │               │── Validate QR token (INV-4) ────────│                   │
-   │               │── GET /payer/:userId/balance ───────►│                   │
-   │               │◄── { balance } [Guard 1: balance≥amt]│                   │
-   │               │── Resolve price from catalog (INV-3) │                   │
-   │               │── payViaNPG(payerRef, merchant, amt) ►│                  │
-   │               │                │                   │── POST /transfers/push
-   │               │                │                   │   [Guard 2: nonce check]
-   │               │                │                   │◄── { ok, railRef }│
-   │               │── POST /ledger/postings ────────────►│                   │
-   │               │   event: "SETTLED" (payer context)   │                   │
-   │               │   DR PAYER_BALANCE / CR ETHSWITCH_SETTLEMENT             │
-   │◄── { ok, paymentRef }                               │                   │
+   │    amount,    │                 │                   │                   │
+   │    source:    │                 │                   │                   │
+   │    "WALLET" } │                 │                   │                   │
+   │               ├─ Validate QR token (INV-4)           │                   │
+   │               ├─ Resolve price from catalog (INV-3)  │                   │
+   │               ├─ GET /payer/:userId/balance ─────────►│                   │
+   │               │◄─ { balance }                        │                   │
+   │               │                                      │                   │
+   │               │  [Guard 1: balance ≥ amount? If NO → 400]               │
+   │               │                                      │                   │
+   │               ├─ Validate destination = authorized MerchantAccount (INV-2)
+   │               │                                      │                   │
+   │               ├─ paymentPush(payerWalletRef,          │                   │
+   │               │     merchantSettlementAccountId,      │                   │
+   │               │     amount, paymentRef) ─────────────►│                   │
+   │               │                 │                   │                   │
+   │               │                 │  [Guard 2: EthSwitch checks nonce]    │
+   │               │                 │                   │  Validates amount  │
+   │               │                 │                   │  vs EthSwitch      │
+   │               │                 │                   │  settlement pool   │
+   │               │                 │                   │◄─ { ok, railRef } │
+   │               │                 │                   │                   │
+   │               ├─ POST /ledger/postings (payer wallet) │                   │
+   │               │  DR PAYER_BALANCE        amount      │                   │
+   │               │  CR MERCHANT_PAYABLE     amount      │                   │
+   │               │  [Atomic, balanced, idempotent]       │                   │
+   │◄─ { ok, paymentRef, railRef }   │                   │                   │
 ```
-
-### 5.5 — EthSwitch Over-Payment Guards (Both Routes)
-
-| Guard | Applies to | Where enforced | Mechanism |
-|:---|:---|:---|:---|
-| **Guard 1 — Balance pre-check** | Pull + Payment | FinSync `ledger-service` pre-flight | FinSync reads `PAYER_BALANCE`; rejects if `< amount` before dispatching to EthSwitch |
-| **Guard 2 — Nonce idempotency** | Pull + Payment | FinSync Redis + EthSwitch NPG/IPS | Each `pullRef` / `paymentRef` is single-use; FinSync marks nonce consumed in Redis; EthSwitch independently rejects duplicate nonce |
 
 ---
 
-## 6. Implementation Steps
+### 6.5 — T+1 Settlement (EthSwitch → Merchant Bank)
+
+EthSwitch batches and settles to merchant destination banks. FinSync records reconciliation.
+
+```
+                    EthSwitch                ledger-service
+                        │                         │
+  [End of day / T+1]    │                         │
+  EthSwitch transfers ──►─────────────────────────►│
+  actual ETB to         │  POST /ledger/settlement-notify
+  merchant banks        │  { merchantId, amount, railRef, settlementDate }
+                        │                         │
+                        │  DR MERCHANT_PAYABLE    amount
+                        │  CR ETHSWITCH_SETTLEMENT amount
+                        │  [Closes the payment cycle, balanced]
+```
+
+---
+
+### 6.6 — Balance Runs Low → User Tops Up Again
+
+No special flow needed. User simply calls `POST /pull-funds` again (NPG or IPS). `PAYER_BALANCE` increases. No "subscription" or auto-top-up in Phase 1.
+
+---
+
+## 7. Double-Entry Ledger Chart of Accounts (Payer Wallet)
+
+| Account | Type | Increases when | Decreases when |
+|:---|:---|:---|:---|
+| `ETHSWITCH_FLOAT` | Asset (DR normal) | Pull succeeds — funds arrived at EthSwitch settlement | Settlement paid out to merchant |
+| `PAYER_BALANCE` | Liability to payer (CR normal) | Pull credited — user has spendable balance | User pays merchant |
+| `MERCHANT_PAYABLE` | Liability (CR normal) | User pays merchant — FinSync owes merchant | T+1 settlement sent to merchant bank |
+| `ETHSWITCH_SETTLEMENT` | Contra (DR normal) | T+1 EthSwitch settles to merchant bank | — |
+
+**Every posting: ΣDebits = ΣCredits ≠ 0 (INV-6).**
+
+```
+Pull (X ETB):
+  DR  ETHSWITCH_FLOAT     X     ← funds arrived at EthSwitch
+  CR  PAYER_BALANCE       X     ← user can spend X
+
+Payment (Y ETB):
+  DR  PAYER_BALANCE       Y     ← user spent Y
+  CR  MERCHANT_PAYABLE    Y     ← FinSync owes merchant Y
+
+T+1 Settlement (Y ETB):
+  DR  MERCHANT_PAYABLE    Y     ← obligation discharged
+  CR  ETHSWITCH_SETTLEMENT Y    ← EthSwitch sent to merchant bank
+```
+
+---
+
+## 8. Implementation Steps
 
 ### Step 1 — Extend `IPaymentRail` interface
 **File:** `services/bank-gateway-service/src/ipayment-rail.ts`
 
-Add four new methods to cover both routes:
-
 ```typescript
-// ROUTE A: NPG card pull
+// ROUTE A — NPG card pull (synchronous debit from card)
 pullFundsNPG(
   npgCardToken: string,
   amount: number,
   idempotencyKey: string
-): Promise<{ pullRef: string; status: "LOCK_OK" | "FAILED"; reason?: string }>;
+): Promise<{ pullRef: string; status: "OK" | "FAILED"; amount: number; reason?: string }>;
 
-// ROUTE B: IPS account connect (one-time)
+// ROUTE B — IPS account connect (one-time, returns redirect URL)
 initiateIPSConnect(
   userId: string,
   bankCode: string,
   kycPackJWT: string
 ): Promise<{ sessionId: string; redirectUrl: string }>;
 
-// ROUTE B: IPS fund pull (recurring)
+// ROUTE B — IPS fund pull (async, webhook delivers confirmation)
 pullFundsIPS(
   connectionToken: string,
   amount: number,
   idempotencyKey: string
-): Promise<{ pullRef: string; status: "LOCK_PENDING" | "FAILED"; reason?: string }>;
+): Promise<{ pullRef: string; status: "PENDING" | "FAILED"; reason?: string }>;
 
-// Shared: pay via EthSwitch settlement account (NPG transport)
-payViaNPGSettlement(
-  payerBalanceRef: string,
+// Payment push — FinSync instructs EthSwitch to route to merchant
+paymentPush(
+  payerWalletRef: string,
   merchantSettlementAccountId: string,
   amount: number,
   paymentRef: string
 ): Promise<RailResult>;
+
+// Settlement notification — EthSwitch confirms T+1 transfer
+notifySettlement(
+  merchantId: string,
+  amount: number,
+  railRef: string,
+  settlementDate: string
+): Promise<void>;
 ```
 
-### Step 2 — Implement NPG card pull in `EthSwitchGateway`
-**File:** `services/bank-gateway-service/src/ethswitch-gateway.ts`
-
-- **Sandbox mode:** Tokenizes PAN+CVV to `npg-token-<uuid>`, simulates card debit, returns `pullRef`.
-- **HTTP mode:** `POST https://npg.ethswitch.et/card/pull` with `{ npgCardToken, amount, idempotencyKey }`.
-- PAN/CVV are accepted at the API boundary, tokenized immediately, never stored or logged.
-
-### Step 3 — Implement IPS connect + pull in `EthSwitchGateway`
-**File:** `services/bank-gateway-service/src/ethswitch-gateway.ts`
-
-- `initiateIPSConnect()`: sandbox returns `{ sessionId: uuid, redirectUrl: "https://finsync.et/connect/callback?session=..." }`; HTTP calls `POST https://ips.ethswitch.et/connect/initiate`.
-- `pullFundsIPS()`: sandbox simulates async lock; HTTP calls `POST https://ips.ethswitch.et/pull`.
-
-### Step 4 — Add Card Tokenization (NPG-specific)
+### Step 2 — NPG Card Tokenizer
 **File (new):** `services/bank-gateway-service/src/npg-card-tokenizer.ts`
 
-```typescript
-export class NPGCardTokenizer {
-  // Calls EthSwitch NPG tokenize endpoint (or sandbox stub)
-  // Returns single-use npgCardToken; never stores PAN/CVV
-  async tokenize(pan: string, cvv: string, expiry: string): Promise<string>;
-}
-```
+- Accepts PAN + CVV + expiry.
+- Calls EthSwitch NPG `/tokenize` endpoint → receives opaque `npgCardToken`.
+- **Raw PAN + CVV are cleared from memory immediately after tokenization. Never stored, never logged.**
+- Sandbox mode: returns `npg-token-${uuid}`.
 
-### Step 5 — Add NPG Card Pull API to `user-service`
-**File:** `services/user-service/src/main.ts`
+### Step 3 — Implement NPG pull in `EthSwitchGateway`
+**File:** `services/bank-gateway-service/src/ethswitch-gateway.ts`
 
-```
-POST /api/v1/users/:userId/pull-funds
-  Body (NPG route):  { route: "NPG", pan, cvv, expiry, amount, idempotencyKey }
-  Body (IPS route):  { route: "IPS", linkedAccountId, amount, idempotencyKey }
+- Sandbox: maintains `walletBalances` map per userId. Simulates card debit and returns `pullRef` synchronously.
+- HTTP: `POST https://npg.ethswitch.et/card/pull` → `{ pullRef, status, amount }`.
 
-  → Validates bearer token (auth gate)
-  → For NPG: tokenizes PAN/CVV immediately via NPGCardTokenizer (raw card data cleared)
-  → For IPS: validates linkedAccount AUTHORIZED
-  → Calls bank-gateway-service appropriate pull method
-  ← { pullRef, status, estimatedCreditMs }
-```
+### Step 4 — Implement IPS connect + pull in `EthSwitchGateway`
+**File:** `services/bank-gateway-service/src/ethswitch-gateway.ts`
 
-### Step 6 — Add IPS Account Connect API to `user-service`
-**File:** `services/user-service/src/main.ts`
+- `initiateIPSConnect()`: sandbox → `{ sessionId, redirectUrl }`; HTTP → `POST https://ips.ethswitch.et/connect/initiate`.
+- `pullFundsIPS()`: sandbox → stores pending pull, later webhook-able; HTTP → `POST https://ips.ethswitch.et/pull`.
+- `paymentPush()`: HTTP → `POST https://npg.ethswitch.et/transfers/push`.
+- `notifySettlement()`: webhook receiver — settlement confirmation posted to ledger.
 
-```
-POST /api/v1/users/:userId/connect-account  (IPS only)
-  Body: { bankCode, accountRef }
-  → Issues KYC pack; calls bank-gateway-service.initiateIPSConnect()
-  ← { sessionId, redirectUrl, linkedAccountId }
-
-POST /api/v1/connect/callback  (EthSwitch/bank redirect, IPS only)
-  Body: { sessionId, status: "AUTHORIZED"|"REJECTED", connectionToken }
-  → Marks LinkedBankAccount + ConnectedAccount status
-  ← { userId, linkedAccountId, status }
-```
-
-### Step 7 — Add Webhook Handler in `bank-gateway-service` (IPS only)
+### Step 5 — IPS Webhook Endpoint in `bank-gateway-service`
 **File:** `services/bank-gateway-service/src/main.ts`
 
 ```
 POST /api/v1/ips/webhook
   Headers: X-EthSwitch-Signature: <HMAC-SHA256>
-  Body: { pullRef, status, amount, userId, timestamp }
-  → Verifies HMAC-SHA256 signature (EthSwitch shared secret)
-  → Checks Redis: pullRef already processed?
-  → On "CREDITED": calls ledger-service payer-credit
-  → Marks pullRef processed in Redis (TTL 48h)
+  Body: { pullRef, status:"SUCCESS", amount, userId }
+
+  1. Verify HMAC-SHA256 (EthSwitch shared secret) → 403 on fail
+  2. Check Redis: pullRef already processed? → 200 idempotent
+  3. Mark pullRef in Redis (TTL 48h)
+  4. POST /ledger/payer-credit { pullRef, amount, userId, route:"IPS", ethswitchJWT }
+  5. Return 200
+
+POST /api/v1/settlement/webhook    (T+1 settlement notification from EthSwitch)
+  Headers: X-EthSwitch-Signature: <HMAC-SHA256>
+  Body: { merchantId, amount, railRef, settlementDate }
+
+  1. Verify HMAC-SHA256
+  2. POST /ledger/settlement-notify { merchantId, amount, railRef, settlementDate }
+  3. Return 200
 ```
 
-> **NPG route** does not need a webhook: the card pull is **synchronous** — EthSwitch returns `LOCK_OK` in the initial response, so the ledger credit follows immediately in the same request flow.
+### Step 6 — Pull Funds + Connect Account APIs in `user-service`
+**File:** `services/user-service/src/main.ts`
 
-### Step 8 — Add Payer Ledger to `ledger-service`
+```
+POST /api/v1/users/:userId/pull-funds
+  Auth: Bearer <JWT>
+  Body (NPG): { route:"NPG", pan, cvv, expiry, amount, idempotencyKey }
+  Body (IPS): { route:"IPS", linkedAccountId, amount, idempotencyKey }
+
+  NPG path:
+    1. Validate bearer token
+    2. Check idempotencyKey in Redis
+    3. NPGCardTokenizer.tokenize(pan, cvv, expiry) → npgCardToken [raw discarded]
+    4. bank-gateway-service.pullFundsNPG(npgCardToken, amount, idempotencyKey)
+    5. On "OK": POST /ledger/payer-credit (synchronous)
+    ← { pullRef, status:"CREDITED", newBalance }
+
+  IPS path:
+    1. Validate bearer token
+    2. Validate linkedAccount AUTHORIZED
+    3. Check idempotencyKey in Redis
+    4. bank-gateway-service.pullFundsIPS(connectionToken, amount, idempotencyKey)
+    ← { pullRef, status:"PENDING" }  [balance credited when webhook arrives]
+
+POST /api/v1/users/:userId/connect-account
+  Auth: Bearer <JWT>
+  Body: { bankCode, accountRef }
+  → issueKYCPack → bank-gateway-service.initiateIPSConnect()
+  ← { sessionId, redirectUrl, linkedAccountId }
+
+POST /api/v1/connect/callback
+  Body: { sessionId, status:"AUTHORIZED"|"REJECTED", connectionToken }
+  → Validate sessionId → encrypt token → update ConnectedAccount
+  ← { linkedAccountId, status }
+```
+
+### Step 7 — Payer Wallet Ledger in `ledger-service`
 **File:** `services/ledger-service/src/main.ts`
 
 ```
 POST /api/v1/ledger/payer-credit
-  Body: { userId, pullRef, amount, route: "NPG"|"IPS", ethswitchAuthority }
-  → Verifies ethswitchAuthority JWT (RS256, EthSwitch public key)
-  → Checks pullRef idempotency in DB (pull_requests table)
-  → Posts atomic double-entry:
-      DR  ETHSWITCH_PAYABLE    amount
-      CR  PAYER_BALANCE        amount
+  Body: { userId, pullRef, amount, route:"NPG"|"IPS", ethswitchAuthorityJWT }
+  1. Verify ethswitchAuthorityJWT (RS256, EthSwitch public key)
+  2. Check DB: pullRef already posted → 409 if duplicate
+  3. Post atomic double-entry:
+       DR  ETHSWITCH_FLOAT    amount
+       CR  PAYER_BALANCE      amount
+  4. Record pullRef in pull_requests (idempotency)
   ← { entryId, userId, newBalance }
 
 GET /api/v1/ledger/payer/:userId/balance
-  → Returns PAYER_BALANCE net balance
-  ← { userId, balance, currency: "ETB" }
+  ← { userId, balance, currency:"ETB" }
+
+POST /api/v1/ledger/settlement-notify
+  Body: { merchantId, amount, railRef, settlementDate }
+  1. Verify ethswitchAuthorityJWT
+  2. Post atomic double-entry:
+       DR  MERCHANT_PAYABLE      amount
+       CR  ETHSWITCH_SETTLEMENT  amount
+  ← { entryId, settled: true }
 ```
 
-New payer journal accounts (`ownerType = "PAYER"`):
-- `ETHSWITCH_PAYABLE` — what EthSwitch has authorized to credit (increases on pull)
-- `PAYER_BALANCE` — spendable balance (increases on pull, decreases on payment)
-- `ETHSWITCH_SETTLEMENT` — outflows on payment settlement
-
-### Step 9 — Enhance `payment-service` for Payer Balance Route
+### Step 8 — Payment-Service: Wallet Payment with Two Guards
 **File:** `services/payment-service/src/main.ts`
 
 Extend existing `/api/v1/payments/pay`:
-- Accept optional `paymentSource: "PAYER_BALANCE"`.
-- If `PAYER_BALANCE`: pre-check balance via ledger-service (Guard 1).
-- After QR token validation (INV-4), call `bank-gateway-service.payViaNPGSettlement()`.
-- On success: post ledger debit `DR PAYER_BALANCE / CR ETHSWITCH_SETTLEMENT`.
+- Accept `source: "WALLET"` to indicate pre-funded balance payment.
+- **Guard 1:** `GET /ledger/payer/:userId/balance` → reject `400` if `balance < amount`.
+- Validate QR token (INV-4 — existing path).
+- Resolve price from catalog (INV-3 — existing path).
+- Validate destination is authorized `MerchantAccount` (INV-2 — existing path).
+- **Guard 2:** Check `paymentRef` nonce in Redis (single-use — existing mechanism).
+- Call `bank-gateway-service.paymentPush(...)`.
+- On `ok: true`: post double-entry `DR PAYER_BALANCE / CR MERCHANT_PAYABLE`.
 
-### Step 10 — New Domain Entities
+### Step 9 — New Domain Entities
 
-**File (new):** `services/user-service/src/connected-account.ts` (IPS only)
-
+**`services/user-service/src/connected-account.ts`** (IPS)
 ```typescript
-export enum ConnectionStatus {
-  PENDING = "PENDING",
-  AUTHORIZED = "AUTHORIZED",
-  REJECTED = "REJECTED",
-  REVOKED = "REVOKED"
-}
-
+export enum ConnectionStatus { PENDING, AUTHORIZED, REJECTED, REVOKED }
 export class ConnectedAccount {
-  readonly connectionId: string;        // UUID
+  readonly connectionId: string;
   readonly userId: string;
   readonly linkedAccountId: string;
-  readonly sessionId: string;           // IPS redirect session ID
-  private encryptedToken: string;       // connectionToken, AES-256-GCM
+  readonly sessionId: string;        // IPS redirect session
+  private encryptedToken: string;    // AES-256-GCM
   status: ConnectionStatus;
   readonly createdAt: Date;
   authorizedAt?: Date;
 }
 ```
 
-**File (new):** `services/user-service/src/pull-request.ts` (shared)
-
+**`services/user-service/src/pull-request.ts`** (shared)
 ```typescript
 export enum PullRoute { NPG = "NPG", IPS = "IPS" }
-export enum PullStatus { PENDING = "PENDING", CREDITED = "CREDITED", FAILED = "FAILED" }
-
+export enum PullStatus { PENDING, CREDITED, FAILED }
 export class PullRequest {
   readonly pullRequestId: string;
   readonly userId: string;
   readonly route: PullRoute;
-  readonly amount: number;
+  readonly amount: number;           // > 0, 2 d.p.
   readonly idempotencyKey: string;
-  pullRef?: string;         // assigned by EthSwitch on success
+  pullRef?: string;                  // EthSwitch-issued
   status: PullStatus;
   readonly createdAt: Date;
   creditedAt?: Date;
 }
 ```
 
-### Step 11 — Tests
-
-| Test file | Coverage |
-|:---|:---|
-| `services/bank-gateway-service/src/npg-card-pull.test.ts` | Card tokenization, NPG pull sandbox, idempotency, failed card |
-| `services/bank-gateway-service/src/ips-connect-pull.test.ts` | IPS connect, callback, pull, webhook HMAC validation |
-| `services/user-service/src/pull-funds.test.ts` | NPG pull endpoint, IPS pull endpoint, auth gate, duplicate idempotencyKey |
-| `services/user-service/src/connect-account.test.ts` | IPS connect flow, callback AUTHORIZED + REJECTED paths |
-| `services/ledger-service/src/payer-ledger.test.ts` | Payer credit (NPG + IPS), balance query, double-entry constraint, pullRef idempotency |
-| `services/payment-service/src/payer-balance-payment.test.ts` | Guard 1 (insufficient balance rejection), Guard 2 (nonce replay rejection), successful NPG settlement |
-
 ---
 
-## 7. Data Model Changes
-
-### 7.1 — New PostgreSQL Tables
+## 9. Data Model
 
 ```sql
--- IPS: Connected accounts (bank auth session + connectionToken)
+-- IPS account connect vault
 CREATE TABLE connected_accounts (
   connection_id      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id            UUID NOT NULL,
   linked_account_id  UUID NOT NULL,
-  session_id         TEXT NOT NULL UNIQUE,          -- IPS redirect session
-  encrypted_token    TEXT,                          -- AES-256-GCM connectionToken
+  session_id         TEXT NOT NULL UNIQUE,
+  encrypted_token    TEXT,                            -- AES-256-GCM, never plaintext
   status             TEXT NOT NULL DEFAULT 'PENDING',
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   authorized_at      TIMESTAMPTZ
 );
 
--- Shared: Pull fund requests (idempotency + audit trail)
+-- Pull fund request registry (idempotency + audit trail)
 CREATE TABLE pull_requests (
-  pull_ref           TEXT PRIMARY KEY,              -- EthSwitch-issued
+  pull_ref           TEXT PRIMARY KEY,                -- EthSwitch-issued
   user_id            UUID NOT NULL,
-  route              TEXT NOT NULL,                 -- 'NPG' | 'IPS'
+  route              TEXT NOT NULL CHECK (route IN ('NPG','IPS')),
   idempotency_key    TEXT NOT NULL UNIQUE,
   amount             NUMERIC(18,2) NOT NULL CHECK (amount > 0),
-  status             TEXT NOT NULL,
+  status             TEXT NOT NULL DEFAULT 'PENDING',
   created_at         TIMESTAMPTZ NOT NULL DEFAULT now(),
   credited_at        TIMESTAMPTZ
 );
-```
 
-### 7.2 — Existing Table Extensions
-
-```sql
--- Extend journal owner_type for payer ledger
+-- Extend ledger journal for payer wallet owner type
 ALTER TYPE journal_owner_type ADD VALUE IF NOT EXISTS 'PAYER';
 ```
 
 ---
 
-## 8. Security Controls
+## 10. Security Controls
 
 | Control | Implementation |
 |:---|:---|
-| **PAN/CVV never persisted** | Raw card data accepted at API boundary → `NPGCardTokenizer.tokenize()` → `npgCardToken` only. No logging of PAN/CVV. |
-| **connectionToken encryption** | AES-256-GCM, key from KMS env var; plaintext never stored |
-| **IPS webhook signature** | HMAC-SHA256 with EthSwitch shared secret; requests with invalid/missing signature rejected 403 |
-| **ethswitchAuthority JWT** | RS256 signed by EthSwitch; FinSync verifies with published EthSwitch public key; required for every ledger credit |
-| **Pull idempotency (Redis)** | `pullRef` marked in Redis (TTL 48h) before ledger credit is posted |
-| **Pull idempotency (DB)** | `pull_requests.idempotency_key` UNIQUE constraint provides durable dedup |
-| **Guard 1 — Balance pre-check** | FinSync reads `PAYER_BALANCE`; rejects if `< amount` before calling EthSwitch |
-| **Guard 2 — Nonce gate** | Each `paymentRef` stored in Redis nonce cache (single-use, same mechanism as QR token nonce INV-4); EthSwitch independently enforces |
-| **Bearer token gate** | All new payer endpoints require `Authorization: Bearer <JWT>` |
+| **PAN/CVV never persisted** | Tokenize on entry → `npgCardToken` only. No PAN/CVV in logs, DB, or error messages at any layer. |
+| **connectionToken at rest** | AES-256-GCM encryption. KMS-managed key. Never stored in plaintext. |
+| **Webhook signatures** | HMAC-SHA256 with EthSwitch shared secret. Reject 403 on mismatch or missing header. |
+| **ethswitchAuthorityJWT** | RS256. EthSwitch signs; FinSync verifies with published EthSwitch public key. Required to credit payer wallet. |
+| **Guard 1 — Balance pre-check** | Ledger balance read before every payment dispatch. Rejects if `PAYER_BALANCE < amount`. Prevents overdraft. |
+| **Guard 2 — Payment nonce** | Each `paymentRef` stored in Redis (single-use). EthSwitch independently enforces. Double protection against replay/double-spend. |
+| **Pull idempotency** | Redis fast dedup on `idempotencyKey` + `pull_requests.idempotency_key` UNIQUE constraint (durable). |
+| **pullRef dedup** | `pull_requests.pull_ref` PRIMARY KEY prevents double-credit from duplicate webhook delivery. |
+| **Bearer token gate** | All new payer-facing endpoints: `Authorization: Bearer <JWT>` validated against `JWT_SECRET`. |
 
 ---
 
-## 9. File Change Manifest
+## 11. File Change Manifest
 
-| File | Change type | Notes |
+| File | Type | Purpose |
 |:---|:---|:---|
-| `services/bank-gateway-service/src/ipayment-rail.ts` | Modified | Add `pullFundsNPG`, `initiateIPSConnect`, `pullFundsIPS`, `payViaNPGSettlement` |
-| `services/bank-gateway-service/src/ethswitch-gateway.ts` | Modified | Implement above methods (sandbox + HTTP) |
-| `services/bank-gateway-service/src/npg-card-tokenizer.ts` | **New** | PAN/CVV tokenization, never persists raw card data |
-| `services/bank-gateway-service/src/main.ts` | Modified | Add IPS webhook endpoint `POST /api/v1/ips/webhook` |
-| `services/user-service/src/main.ts` | Modified | Add pull-funds, connect-account, connect/callback endpoints |
+| `services/bank-gateway-service/src/ipayment-rail.ts` | Modified | Add `pullFundsNPG`, `initiateIPSConnect`, `pullFundsIPS`, `paymentPush`, `notifySettlement` |
+| `services/bank-gateway-service/src/ethswitch-gateway.ts` | Modified | Implement above (sandbox wallet balance map + HTTP modes) |
+| `services/bank-gateway-service/src/npg-card-tokenizer.ts` | **New** | PAN/CVV → npgCardToken; raw card data never stored |
+| `services/bank-gateway-service/src/main.ts` | Modified | Add `POST /ips/webhook`, `POST /settlement/webhook` |
+| `services/user-service/src/main.ts` | Modified | Add `pull-funds`, `connect-account`, `connect/callback` endpoints |
 | `services/user-service/src/connected-account.ts` | **New** | IPS ConnectedAccount domain entity |
 | `services/user-service/src/pull-request.ts` | **New** | Shared PullRequest domain entity |
-| `services/ledger-service/src/main.ts` | Modified | Add payer-credit endpoint + balance query + PAYER account type |
-| `services/payment-service/src/main.ts` | Modified | Add `paymentSource: PAYER_BALANCE` path with 2 guards |
-| `services/bank-gateway-service/src/npg-card-pull.test.ts` | **New** | NPG card pull tests |
-| `services/bank-gateway-service/src/ips-connect-pull.test.ts` | **New** | IPS connect + pull + webhook tests |
-| `services/user-service/src/pull-funds.test.ts` | **New** | Pull API tests (both routes) |
-| `services/user-service/src/connect-account.test.ts` | **New** | IPS connect flow tests |
-| `services/ledger-service/src/payer-ledger.test.ts` | **New** | Payer ledger tests |
-| `services/payment-service/src/payer-balance-payment.test.ts` | **New** | Guard 1 + Guard 2 + settlement tests |
+| `services/ledger-service/src/main.ts` | Modified | Add `payer-credit`, `balance`, `settlement-notify` endpoints + PAYER owner type |
+| `services/payment-service/src/main.ts` | Modified | Add `source:"WALLET"` path with Guard 1 + Guard 2 |
+| `services/bank-gateway-service/src/npg-card-pull.test.ts` | **New** | NPG tokenize, pull, idempotency, failed card |
+| `services/bank-gateway-service/src/ips-connect-pull.test.ts` | **New** | IPS connect, pull, webhook HMAC, settlement webhook |
+| `services/user-service/src/pull-funds.test.ts` | **New** | NPG + IPS pull API, auth gate, duplicate idempotencyKey |
+| `services/user-service/src/connect-account.test.ts` | **New** | IPS connect + callback (AUTHORIZED + REJECTED) |
+| `services/ledger-service/src/payer-wallet.test.ts` | **New** | Pull credit, balance, double-entry, pullRef dedup, settlement posting |
+| `services/payment-service/src/wallet-payment.test.ts` | **New** | Guard 1 (overdraft rejected), Guard 2 (nonce replay rejected), successful push + settlement |
+
+> **`delivery-service`: ZERO changes.** Delivery escrow is app-state only.
 
 ---
 
-## 10. Verification Commands
+## 12. Verification Commands
 
 ```bash
-# Full build
 npm run build --workspaces --if-present
-
-# All tests (must maintain 91/91 baseline + new suites)
-npm test --workspaces --if-present
-
-# E2E lifecycle
+npm test --workspaces --if-present       # 91/91 baseline must hold + new suites
 npm run test:e2e
-
-# Target new suites only
-npx jest --testPathPattern="npg-card-pull|ips-connect|pull-funds|connect-account|payer-ledger|payer-balance-payment" --verbose
+npx jest --testPathPattern="npg-card-pull|ips-connect|pull-funds|connect-account|payer-wallet|wallet-payment" --verbose
 ```
 
-**Pass criteria:** All existing 91 tests continue passing. New test suites all green.
-
 ---
 
-## 11. Open Questions (Resolved by Clarification)
+## 13. Architecture Decision Record
 
-| # | Question | Resolution |
-|:---|:---|:---|
-| **Q1** | What is the NPG route? | ✅ **ATM card PAN + CVV** — card network pull via EthSwitch NPG. Independent of IPS. |
-| **Q2** | What is the IPS route? | ✅ **Digital account connect** — KYC pack → bank auth → redirect → authorization → account-to-account pull. |
-| **Q3** | Are they the same route? | ✅ **No** — they are two independent routes sharing only the downstream payer ledger and payment settlement. |
-| **Q4** | Is NPG pull synchronous or webhook? | Assumed synchronous (EthSwitch responds with `LOCK_OK`). IPS pull is async via webhook. **Confirm before Step 2 implementation.** |
-| **Q5** | Should `connectionToken` expire? | Recommend yes — add `EXPIRED` state; re-auth flow to be designed in Phase B. |
-| **Q6** | Currency scope? | ETB only for Phase 1. `PAYER_BALANCE` account is ETB-denominated. |
-| **Q7** | Daily pull limits? | Reuse existing `PaymentLimit` domain object. EthSwitch enforces its own limits as a secondary guard. |
-
----
-
-## 12. Audit Scope (for context-free `/audit` after implementation)
-
-**Invariants under test:** INV-1, INV-2, INV-3, INV-4, INV-6  
-**Key assertions to verify:**
-- PAN/CVV never appear in logs, DB, or persisted state.
-- `PAYER_BALANCE` can only be credited with a valid EthSwitch authority JWT.
-- Every payer-credit and payer-debit posting is balanced (ΣD = ΣC ≠ 0).
-- Payment from `PAYER_BALANCE` requires a valid signed QR token (INV-4).
-- Payment destination must be an authorized `MerchantAccount` (INV-2).
-- Duplicate `pullRef` or `paymentRef` is rejected (Guard 2 + idempotency).
-- Insufficient balance is rejected before dispatch to EthSwitch (Guard 1).
+| Decision | Rationale |
+|:---|:---|
+| `PAYER_BALANCE` = real spendable balance | Money has actually moved to EthSwitch settlement account. This is a true wallet balance, not a pre-auth record. |
+| Separate `MERCHANT_PAYABLE` account | Separates "user paid" from "merchant received". Gives FinSync clean T+1 settlement reconciliation. |
+| NPG pull is synchronous; IPS pull is async | Card debits return real-time; bank A2A transfers are queued — webhook is the correct pattern. |
+| `delivery-service` unchanged | Delivery hold is INV-7 app-state machine. It never contacts bank or EthSwitch at order time. Orthogonal to this feature. |
+| `paymentPush()` on `IPaymentRail` | payment-service never calls EthSwitch directly. All rail calls go via bank-gateway-service DIP. |
+| T+1 settlement via webhook | EthSwitch pushes settlement confirmation; FinSync closes the `MERCHANT_PAYABLE` with a balanced posting. |

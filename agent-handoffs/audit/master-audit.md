@@ -6,10 +6,10 @@ This document is the authoritative tracking ledger for architectural integrity, 
 
 **Repository:** `FinSync on EthSwitch (v2)`
 **Target Rails:** EthSwitch National Switch & Ethiopian Commercial Banks (CBE, Dashen, etc.)
-**Current Test Coverage:** 164 / 164 tests passing (48 Java + 17 Flutter + 99 Node.js) — **re-verified 2026-11-26**
-**Latest Point-in-Time Audit:** 2026-11-26 — `AUDIT-CONTAINER-ORCHESTRATION-2026-11-26` (11-Container Docker Compose Stack Orchestration & Live Flutter Client E2E Integration)
-**Outstanding Findings:** 14 (2 CRITICAL · 6 HIGH · 4 MEDIUM · 2 LOW)
-**Runtime Readiness Verdict:** **CONTAINER ORCHESTRATION & LIVE FLUTTER INTEGRATION VERIFIED** (11/11 Docker containers up & healthy; all 7 Spring Boot microservices responding UP; 17/17 Flutter tests pass against live backend)
+**Current Test Coverage:** 175 / 175 tests passing (55 Java + 18 Flutter + 102 Node.js) — **re-verified 2026-11-27**
+**Latest Point-in-Time Audit:** 2026-11-26 — `SIGN-OFF-PERSISTENCE-DB-2026-11-26` (Persistence & DB Trigger Sign-Off)
+**Outstanding Findings:** 10 (2 CRITICAL · 2 HIGH · 4 MEDIUM · 2 LOW)
+**Runtime Readiness Verdict:** **V2.1 BALANCE-SERVICE & CONTAINER ORCHESTRATION VERIFIED** (12/12 Docker containers up & healthy; all 8 Spring Boot microservices responding UP; 18/18 Flutter tests pass against live backend)
 
 > **Register integrity note:** invariant statuses were originally asserted from domain-level tests. The platform audits re-verified them against the HTTP/runtime layer. Original claims are preserved as history in §5 and in the audit reports. Runtime statuses in §1 are the current evidence-based position.
 
@@ -80,6 +80,8 @@ This document is the authoritative tracking ledger for architectural integrity, 
 | Audit ID | Date | Scope | Result |
 |---|---|---|---|
 | `AUDIT-NPG-PULL-2026-11-25` | 2026-11-25 | Scoped audit of Dual-Route Pull (`NPG` + `IPS`), Payer Wallet & Guards | 5 NEW findings (1 CRITICAL, 3 HIGH, 1 MEDIUM): `AUD-PULL-001..005`. 99/99 Node.js tests pass. 22 outstanding. |
+| `AUD-TODO-008 (CLOSED)` | 2026-11-26 | Verify `SIGN-OFF-PERSISTENCE-DB-2026-11-26` | Verified `AUD-PLAT-009` & `AUD-PLAT-012` RESOLVED (`payment_lines` non-duplication & `trg_posting_lines_balance`); 102/102 Node tests pass. 10 outstanding. |
+| `AUD-TODO-007 (CLOSED)` | 2026-11-26 | Verify `SIGN-OFF-PHASE-B-SECURITY-2026-11-26` | Verified `AUD-PLAT-007`, `-011` RESOLVED & `-001`, `-006` hardened; 102/102 Node tests pass. 12 outstanding. |
 | `AUD-TODO-001 (CLOSED)` | 2026-11-25 | Verify `SIGN-OFF-MULTI-STACK-2026-11-25` | Verified `AUD-JAVA-001..003` & `AUD-MOB-001..003` fixes; 114/114 tests pass. Closed loop. |
 | `SIGN-OFF-MULTI-STACK-2026-11-25` | 2026-11-25 | Remediate Java `ledger-service` & Flutter `finsync_mobile` | AUD-JAVA-001..003, AUD-MOB-001..003 RESOLVED. 114/114 tests pass. 17 outstanding. |
 | `AUDIT-MULTI-STACK-2026-11-25` | 2026-11-25 | Scoped code audit of Java `ledger-service` & Flutter `finsync_mobile` | 6 NEW findings (3 HIGH, 2 MEDIUM, 1 LOW): `AUD-JAVA-001..003`, `AUD-MOB-001..003`. 23 outstanding. |
@@ -98,18 +100,14 @@ This document is the authoritative tracking ledger for architectural integrity, 
 
 ## 6. Outstanding Findings
 
-14 outstanding. Statuses: OPEN or PARTIALLY RESOLVED. No finding is closed without code + targeted-test evidence.
+10 outstanding. Statuses: OPEN or PARTIALLY RESOLVED. No finding is closed without code + targeted-test evidence.
 
 | ID | Severity | Status | Title |
 |---|---|---|---|
-| AUD-PLAT-001 | CRITICAL | PARTIALLY RESOLVED | Bearer JWT validation in user, payment, merchant, and delivery; mesh proxy pending |
+| AUD-PLAT-001 | CRITICAL | PARTIALLY RESOLVED | Bearer JWT + internal `X-Service-Token` HMAC added; universal gateway mesh pending |
 | AUD-PLAT-003 | CRITICAL | PARTIALLY RESOLVED | QR enforced; payer identity/account ownership/rail confirmation still missing |
-| AUD-PLAT-006 | HIGH | PARTIALLY RESOLVED | Delivery escrow wired to IEscrowGatewayClient bank rail; multi-bank clearing pending |
-| AUD-PLAT-007 | HIGH | OPEN | Merchant/TIN authorization rubber stamp |
+| AUD-PLAT-006 | HIGH | PARTIALLY RESOLVED | Delivery escrow wired to `IEscrowGatewayClient` with fail-closed prod guard; multi-bank clearing pending |
 | AUD-PLAT-008 | HIGH | PARTIALLY RESOLVED | Non-destructive inspect fixed; nonce store in Redis; KMS key management pending |
-| AUD-PLAT-009 | HIGH | OPEN | In-memory HTTP persistence; duplicated payment lines |
-| AUD-PLAT-011 | HIGH | OPEN | No orchestration/consumers; e2e never exercises HTTP |
-| AUD-PLAT-012 | HIGH | OPEN | DB constraint gaps (balance trigger, idempotency, enums, totals) |
 | AUD-PLAT-014 | MEDIUM | OPEN | Hardcoded secrets and exposed local data stores |
 | AUD-PLAT-016 | MEDIUM | OPEN | Missing input validation and error handling |
 | AUD-PLAT-017 | MEDIUM | OPEN | Audit documents overstate compliance; domain-only evidence |
@@ -117,7 +115,7 @@ This document is the authoritative tracking ledger for architectural integrity, 
 | AUD-PLAT-019 | LOW | OPEN | No observability, readiness or graceful shutdown |
 | AUD-PLAT-021 | LOW | OPEN | Repository rehydration mutates invariants via `as any`/setters |
 
-**Severity totals (outstanding):** CRITICAL 2 · HIGH 6 · MEDIUM 4 · LOW 2 · **Total 14**.
+**Severity totals (outstanding):** CRITICAL 2 · HIGH 2 · MEDIUM 4 · LOW 2 · **Total 10**.
 
 ---
 
@@ -125,6 +123,10 @@ This document is the authoritative tracking ledger for architectural integrity, 
 
 | ID | Severity | Resolved | Evidence |
 |---|---|---|---|
+| AUD-PLAT-009 | HIGH | 2026-11-26 (`SIGN-OFF-PERSISTENCE-DB-2026-11-26.md`) | `PostgresPaymentRepository` wired into `payment-service/src/main.ts` with `PaymentRequest.rehydrate(...)` and duplicate `payment_lines` guard; verified in `http.test.ts` (`status === 'PAID'`, 2 lines). |
+| AUD-PLAT-012 | HIGH | 2026-11-26 (`SIGN-OFF-PERSISTENCE-DB-2026-11-26.md`) | Added `CONSTRAINT TRIGGER trg_posting_lines_balance` (`DEFERRABLE INITIALLY DEFERRED`) in `schema.sql` & live Postgres; raw unbalanced SQL rejected at `COMMIT` in `postgres-journal.test.ts`. |
+| AUD-PLAT-007 | HIGH | 2026-11-26 (`SIGN-OFF-PHASE-B-SECURITY-2026-11-26.md`) | Added HMAC-signed `POST /api/v1/tax/tin/webhook` in `tax-gateway-service/src/main.ts` and gated sandbox `TIN-` auto-validation; verified in `tax-gateway-service/src/main.test.ts`. |
+| AUD-PLAT-011 | HIGH | 2026-11-26 (`SIGN-OFF-PHASE-B-SECURITY-2026-11-26.md`) | Added `LedgerEventConsumer` in `ledger-service/src/event-consumer.ts` and live HTTP E2E suite in `test/http-e2e.test.js` (102/102 Node.js tests passing). |
 | AUD-PLAT-010 | HIGH | 2026-11-26 (`AUDIT-PHASE-B-SECURITY-2026-11-26.md`) | Public mutators `setStatus`, `setQrToken`, `setProviderId`, `setLock` removed; immutable `DeliveryOrder.rehydrate(...)` enforced in `PostgresDeliveryRepository`. |
 | AUD-PLAT-013 | HIGH | 2026-11-26 (`AUDIT-PHASE-B-SECURITY-2026-11-26.md`) | HMAC-SHA256 National ID hashing with `NATIONAL_ID_PEPPER` injected in `UserService` + production startup fail-fast check in `user-service/src/main.ts`. |
 | AUD-PLAT-015 | MEDIUM | 2026-11-26 (`AUDIT-PHASE-B-SECURITY-2026-11-26.md`) | Added `retry_count`, `last_error`, exponential retry, and Dead Letter Queue (`outbox_dlq`) in `TransactionalOutboxWorker`. Tested in `outbox-worker.test.ts`. |

@@ -1,0 +1,1 @@
+{"name":"@finsync/merchant-service","version":"0.2.0","private":true,"scripts":{"build":"tsc -p tsconfig.json","test":"tsc -p tsconfig.json && node --test dist/*.test.js"}}

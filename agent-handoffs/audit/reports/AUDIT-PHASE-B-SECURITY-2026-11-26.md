@@ -5,7 +5,8 @@
 **Audit Scope:** Phase B Milestone 1 & 2 Security Hardening (`AUD-TODO-003`)  
 **Audited Subsystems:** `services/delivery-service`, `services/merchant-service`, `services/user-service`, `services/payment-service`, `infra/postgres/schema.sql`  
 **Governing Invariants:** `INV-1`, `INV-2`, `INV-3`, `INV-4`, `INV-5`, `INV-6`, `INV-7`  
-**Audit Verdict:** **3 FINDINGS RESOLVED · 2 FINDINGS PARTIALLY RESOLVED · 0 REGRESSIONS (122/122 TESTS PASSING)**
+**Audit Verdict:** **3 FINDINGS RESOLVED · 2 FINDINGS PARTIALLY RESOLVED · 0 REGRESSIONS (122/122 TESTS PASSING)**  
+**Remediation Sign-Off:** [`SIGN-OFF-PHASE-B-SECURITY-2026-11-26.md`](file:///c:/Users/hp/Downloads/FinSync_Project/agent-handoffs/audit/sign-off/SIGN-OFF-PHASE-B-SECURITY-2026-11-26.md) (`AUD-PLAT-007`, `AUD-PLAT-011` RESOLVED; `AUD-PLAT-001`, `AUD-PLAT-006` hardened)
 
 ---
 

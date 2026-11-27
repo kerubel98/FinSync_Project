@@ -99,13 +99,19 @@ export class PostgresPaymentRepository {
         pr.cancelRequestedBy ?? null,
       ]);
 
-      // Insert line items
-      for (const line of pr.lines) {
-        await client.query(
-          `INSERT INTO payment_lines (payment_id, item_id, name, unit_price, qty)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [pr.paymentId, line.itemId, line.name, line.unitPrice, line.qty]
-        );
+      // Insert line items only once (AUD-PLAT-009: prevent duplicated payment lines on state transitions)
+      const existingLines = await client.query(
+        `SELECT 1 FROM payment_lines WHERE payment_id = $1 LIMIT 1`,
+        [pr.paymentId]
+      );
+      if (existingLines.rows.length === 0) {
+        for (const line of pr.lines) {
+          await client.query(
+            `INSERT INTO payment_lines (payment_id, item_id, name, unit_price, qty)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [pr.paymentId, line.itemId, line.name, line.unitPrice, line.qty]
+          );
+        }
       }
 
       // Record Transactional Outbox event for Kafka streaming
@@ -163,6 +169,42 @@ export class PostgresPaymentRepository {
       total: Number(prRow.total),
       lines,
     };
+  }
+
+  async findEntityById(paymentId: string): Promise<PaymentRequest | undefined> {
+    const prRes = await this.pool.query(
+      `SELECT payment_id, merchant_id, destination_account_id, created_by_role, created_by_id,
+              mode, status, assigned_to, qr_token, qr_expires_at,
+              paid_by_payer_id, paid_by_bank_account_id, cancel_requested_by
+       FROM payment_requests WHERE payment_id = $1`,
+      [paymentId]
+    );
+    if (prRes.rows.length === 0) return undefined;
+    const row = prRes.rows[0];
+    const linesRes = await this.pool.query(
+      `SELECT item_id, name, unit_price, qty FROM payment_lines WHERE payment_id = $1`,
+      [paymentId]
+    );
+    return PaymentRequest.rehydrate({
+      paymentId: row.payment_id,
+      merchantId: row.merchant_id,
+      destinationAccountId: row.destination_account_id,
+      createdBy: { role: row.created_by_role as Role, id: row.created_by_id },
+      mode: row.mode as PaymentMode,
+      status: row.status as PaymentStatus,
+      assignedTo: row.assigned_to ?? undefined,
+      qr: row.qr_token ? { token: row.qr_token, expiresAt: new Date(row.qr_expires_at) } : undefined,
+      paidBy: row.paid_by_payer_id
+        ? { payerId: row.paid_by_payer_id, bankAccountId: row.paid_by_bank_account_id }
+        : undefined,
+      cancelRequestedBy: row.cancel_requested_by ?? undefined,
+      lines: linesRes.rows.map((l) => ({
+        itemId: l.item_id,
+        name: l.name,
+        unitPrice: Number(l.unit_price),
+        qty: Number(l.qty),
+      })),
+    });
   }
 
   async close(): Promise<void> {

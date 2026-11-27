@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { server, asymmetricQR, dbPool } from "./main";
+import { server, asymmetricQR, dbPool, paymentRepo } from "./main";
 
 test("payment-service HTTP API - Complete Invariant-Enforced Payment Lifecycle", async () => {
   const pool = new Pool({
@@ -204,7 +204,7 @@ test("payment-service HTTP API - Complete Invariant-Enforced Payment Lifecycle",
     const noTokenPay = await fetch(`${baseUrl}/api/v1/payments/${paymentId}/pay`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ payerId: "user-payer-1", bankAccountId: "payer-bank-acc-1" })
+      body: JSON.stringify({ payerId: testOwnerId, bankAccountId: "payer-bank-acc-1" })
     });
     assert.equal(noTokenPay.status, 400, "Paying without QR token must be rejected");
 
@@ -214,7 +214,7 @@ test("payment-service HTTP API - Complete Invariant-Enforced Payment Lifecycle",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        payerId: "user-payer-1",
+        payerId: testOwnerId,
         bankAccountId: "payer-bank-acc-1",
         token: otherToken.token,
       }),
@@ -228,7 +228,7 @@ test("payment-service HTTP API - Complete Invariant-Enforced Payment Lifecycle",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        payerId: "user-payer-1",
+        payerId: testOwnerId,
         bankAccountId: "payer-bank-acc-1",
         token: approved.qr.token,
       })
@@ -242,15 +242,23 @@ test("payment-service HTTP API - Complete Invariant-Enforced Payment Lifecycle",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        payerId: "user-payer-1",
+        payerId: testOwnerId,
         bankAccountId: "payer-bank-acc-1",
         token: approved.qr.token,
       })
     });
     assert.equal(replayPay.status, 400, "Replaying burned token must fail with REPLAYED");
+
+    // 7. AUD-PLAT-009: Verify payment & non-duplicated lines are persisted in PostgreSQL
+    const dbPr = await pool.query(`SELECT status, total FROM payment_requests WHERE payment_id = $1`, [paymentId]);
+    assert.equal(dbPr.rows.length, 1);
+    assert.equal(dbPr.rows[0].status, "PAID");
+    const dbLines = await pool.query(`SELECT COUNT(*)::int AS cnt FROM payment_lines WHERE payment_id = $1`, [paymentId]);
+    assert.equal(dbLines.rows[0].cnt, 2, "payment_lines must not duplicate across state transitions");
   } finally {
     await pool.end();
     await dbPool.end();
+    await paymentRepo.close();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 });

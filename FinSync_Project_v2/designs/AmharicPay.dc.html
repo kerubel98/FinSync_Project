@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="am">
+<head>
+<meta charset="utf-8">
+<title>ክፍያውን ያረጋግጡ</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+.f{font-family:Poppins,Inter,system-ui,sans-serif;color:#FFFFFF;box-sizing:border-box;display:flex;flex-direction:column;background:radial-gradient(circle at 12% 6%,rgba(242,116,33,.30) 0,transparent 40%),radial-gradient(circle at 92% 38%,rgba(211,211,211,.10) 0,transparent 38%),radial-gradient(circle at 20% 96%,rgba(242,116,33,.14) 0,transparent 36%),linear-gradient(165deg,#171E3D,#0F142A 60%,#0A0E1F)}
+.g{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:20px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.sel{border:2px solid #F27421}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:16px;background:#F27421;color:#0F142A;font:600 16px Poppins,Inter,system-ui,sans-serif}
+.b2{background:rgba(255,255,255,.1);color:#FFFFFF;border:1.5px solid rgba(255,255,255,.4)}
+.mut{color:#D3D3D3;font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.chip{font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px}
+.ok{background:rgba(255,255,255,.16);color:#FFFFFF}
+.wn{background:rgba(242,116,33,.22);color:#FF9B5E}
+.tabs{display:flex;padding:6px 8px 16px;background:rgba(255,255,255,.1);border-top:1px solid rgba(255,255,255,.2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.tab{flex:1;text-align:center;font-size:12px;color:#D3D3D3;padding:12px 0;min-height:44px}
+.on{color:#F27421;font-weight:700}
+.ln{border-top:1px solid rgba(255,255,255,.16)}
+.pad{padding:56px 20px 16px;flex:1;display:flex;flex-direction:column;gap:14px}
+.qr{background:#fff;border-radius:20px;padding:16px;text-align:center;color:#14201A}
+h1{margin:0;font-size:26px;font-weight:700}
+.f,.btn,.in{font-family:'Noto Sans Ethiopic',Poppins,system-ui,sans-serif}
+</style>
+</helmet>
+<div class="f" style="width:390px;height:844px">
+<div class="pad" style="gap:12px">
+<div class="row"><h1>ክፍያውን ያረጋግጡ</h1><span class="mut">ሰርዝ</span></div>
+<div class="g"><div class="row"><b style="font-size:17px">Abebe Coffee</b><span class="chip ok">የተረጋገጠ ነጋዴ</span></div>
+<div class="mut" style="margin-top:4px">ቦሌ ቅርንጫፍ · CBE •••• 2210</div>
+<div class="mut">አስተናጋጅ፦ ሃና · +251 911 000 221</div></div>
+<div class="g" style="padding:4px 16px">
+<div class="row" style="padding:10px 0"><span>2 × ቡና</span><span>300.00</span></div>
+<div class="row ln" style="padding:10px 0"><span>1 × ሻይ</span><span>50.00</span></div>
+<div class="row ln" style="padding:12px 0"><b>ጠቅላላ</b><b style="font-size:22px;color:#F27421">ETB 350.00</b></div></div>
+<b style="font-size:14px">ከየት ይክፈሉ</b>
+<div class="g sel" style="padding:12px 16px"><div class="row"><div><b>FinSync ቀሪ ሂሳብ</b><div class="mut">ETB 1,290.00 ይገኛል</div></div><b style="color:#F27421">ተመርጧል</b></div></div>
+<div class="g" style="padding:12px 16px"><div class="row"><div><b>CBE •••• 6789</b><div class="mut">ከባንክዎ በቀጥታ ይክፈሉ</div></div><span class="mut">Choose</span></div></div>
+<div class="mut">ከዕለታዊ ገደብዎ ውስጥ ነው · ዛሬ ETB 650 ይቀራል። ኮዱ ለ01:48 ያገለግላል።</div>
+<div style="flex:1"></div>
+<button class="btn">ETB 350.00 ይክፈሉ</button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

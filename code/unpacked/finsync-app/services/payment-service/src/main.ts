@@ -6,6 +6,7 @@ import { Pool } from "pg";
 import { CreateParams, IPriceSource, PaymentMode, PaymentRequest, Role } from "./payment-request";
 import { InMemoryNonceStore, QRTokenService } from "./qr-token";
 import { AsymmetricQRTokenService, RedisNonceStore } from "./asymmetric-token-service";
+import { PostgresPaymentRepository } from "./postgres-payment.repository";
 import { getDashboardHtml } from "./dashboard-html";
 import { getOpenApiSpec } from "./openapi-spec";
 
@@ -47,6 +48,28 @@ const devHmacSecret = process.env.HMAC_SECRET ?? "dev-hmac-secret-only";
 export const hmacQR = new QRTokenService(devHmacSecret, new InMemoryNonceStore());
 
 export const paymentStore = new Map<string, PaymentRequest>();
+export const paymentRepo = new PostgresPaymentRepository();
+
+async function loadPayment(paymentId: string): Promise<PaymentRequest | undefined> {
+  const cached = paymentStore.get(paymentId);
+  if (cached) return cached;
+  try {
+    const fromDb = await paymentRepo.findEntityById(paymentId);
+    if (fromDb) paymentStore.set(paymentId, fromDb);
+    return fromDb;
+  } catch {
+    return undefined;
+  }
+}
+
+async function persistPayment(pr: PaymentRequest): Promise<void> {
+  paymentStore.set(pr.paymentId, pr);
+  try {
+    await paymentRepo.save(pr);
+  } catch (err) {
+    console.warn("[payment-service] Postgres persist warning:", (err as Error).message);
+  }
+}
 
 export interface IWalletPaymentClient {
   getPayerBalance(userId: string): Promise<number>;
@@ -329,7 +352,7 @@ export const server = http.createServer(async (req, res) => {
         prices: dynamicPriceSource,
       };
       const pr = PaymentRequest.create(params);
-      paymentStore.set(pr.paymentId, pr);
+      await persistPayment(pr);
       return sendJson(res, 201, {
         paymentId: pr.paymentId,
         status: pr.status,
@@ -344,7 +367,7 @@ export const server = http.createServer(async (req, res) => {
   // Retrieve payment details
   const matchGet = url.pathname.match(/^\/api\/v1\/payments\/([a-zA-Z0-9-]+)$/);
   if (method === "GET" && matchGet) {
-    const pr = paymentStore.get(matchGet[1]);
+    const pr = await loadPayment(matchGet[1]);
     if (!pr) return sendJson(res, 404, { error: "Payment not found" });
     return sendJson(res, 200, {
       paymentId: pr.paymentId,
@@ -359,10 +382,11 @@ export const server = http.createServer(async (req, res) => {
   // Submit for approval
   const matchSubmit = url.pathname.match(/^\/api\/v1\/payments\/([a-zA-Z0-9-]+)\/submit-approval$/);
   if (method === "POST" && matchSubmit) {
-    const pr = paymentStore.get(matchSubmit[1]);
+    const pr = await loadPayment(matchSubmit[1]);
     if (!pr) return sendJson(res, 404, { error: "Payment not found" });
     try {
       pr.submitForApproval();
+      await persistPayment(pr);
       return sendJson(res, 200, { paymentId: pr.paymentId, status: pr.status });
     } catch (e: any) {
       return sendJson(res, 400, { error: e.message });
@@ -372,12 +396,13 @@ export const server = http.createServer(async (req, res) => {
   // Merchant Approve & Issue QR
   const matchApprove = url.pathname.match(/^\/api\/v1\/payments\/([a-zA-Z0-9-]+)\/approve$/);
   if (method === "POST" && matchApprove) {
-    const pr = paymentStore.get(matchApprove[1]);
+    const pr = await loadPayment(matchApprove[1]);
     if (!pr) return sendJson(res, 404, { error: "Payment not found" });
     try {
       const { role } = await parseBody(req);
       const tokenData = asymmetricQR.issuePaymentToken(pr.paymentId, pr.merchantId, 180);
       pr.approve(role as Role, tokenData);
+      await persistPayment(pr);
       return sendJson(res, 200, { paymentId: pr.paymentId, status: pr.status, qr: pr.qr });
     } catch (e: any) {
       return sendJson(res, 400, { error: e.message });
@@ -387,7 +412,7 @@ export const server = http.createServer(async (req, res) => {
   // Mark Paid with QR Token Validation (INV-4)
   const matchPay = url.pathname.match(/^\/api\/v1\/payments\/([a-zA-Z0-9-]+)\/pay$/);
   if (method === "POST" && matchPay) {
-    const pr = paymentStore.get(matchPay[1]);
+    const pr = await loadPayment(matchPay[1]);
     if (!pr) return sendJson(res, 404, { error: "Payment not found" });
     try {
       const { payerId, bankAccountId, token, source, paymentRef } = await parseBody(req) as {
@@ -465,6 +490,7 @@ export const server = http.createServer(async (req, res) => {
         }
 
         pr.markPaid(payerId, bankAccountId);
+        await persistPayment(pr);
         return sendJson(res, 200, {
           paymentId: pr.paymentId,
           status: pr.status,
@@ -475,6 +501,7 @@ export const server = http.createServer(async (req, res) => {
       }
 
       pr.markPaid(payerId, bankAccountId);
+      await persistPayment(pr);
       return sendJson(res, 200, { paymentId: pr.paymentId, status: pr.status, paidBy: pr.paidBy });
     } catch (e: any) {
       return sendJson(res, 400, { error: e.message });

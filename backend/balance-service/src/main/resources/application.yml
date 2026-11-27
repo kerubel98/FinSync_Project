@@ -1,0 +1,6 @@
+server:
+  port: 3008
+
+spring:
+  application:
+    name: balance-service
