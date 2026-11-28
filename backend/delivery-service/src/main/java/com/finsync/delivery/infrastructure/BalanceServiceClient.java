@@ -14,7 +14,6 @@ import org.springframework.web.client.RestTemplate;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
@@ -23,7 +22,6 @@ public class BalanceServiceClient implements IBalanceServiceClient {
 
     private final RestTemplate restTemplate;
     private final String balanceServiceUrl;
-    private final Map<String, Money> localReserves = new ConcurrentHashMap<>();
 
     public BalanceServiceClient(
             RestTemplateBuilder builder,
@@ -47,18 +45,17 @@ public class BalanceServiceClient implements IBalanceServiceClient {
             );
             ResponseEntity<Map> res = restTemplate.postForEntity(url, req, Map.class);
             if (res.getStatusCode().is2xxSuccessful() && res.getBody() != null) {
-                String reserveId = (String) res.getBody().get("reserveId");
-                localReserves.put(reserveId, amount);
-                return new ReserveResult(true, reserveId, null);
+                Object reserveIdObj = res.getBody().get("reserveId");
+                if (reserveIdObj instanceof String reserveId && !reserveId.isBlank()) {
+                    return new ReserveResult(true, reserveId, null);
+                }
+                return new ReserveResult(false, null, "balance-service returned empty reserveId");
             }
+            return new ReserveResult(false, null, "balance-service rejected reserve with HTTP " + res.getStatusCode());
         } catch (Exception e) {
-            log.warn("Remote balance-service unreachable at {}, falling back to local reserve simulation: {}", url, e.getMessage());
+            log.error("Fail-closed INV-1/INV-7: Remote balance-service unreachable or failed at {}: {}", url, e.getMessage());
+            return new ReserveResult(false, null, "balance-service unreachable: " + e.getMessage());
         }
-
-        // Local simulation fallback
-        String mockReserveId = "res-" + UUID.randomUUID();
-        localReserves.put(mockReserveId, amount);
-        return new ReserveResult(true, mockReserveId, null);
     }
 
     @Override
@@ -82,15 +79,20 @@ public class BalanceServiceClient implements IBalanceServiceClient {
             if (res.getStatusCode().is2xxSuccessful()) {
                 return new SettleResult(true, "settle-" + reserveId, null);
             }
+            return new SettleResult(false, null, "balance-service rejected settlement with HTTP " + res.getStatusCode());
         } catch (Exception e) {
-            log.warn("Remote balance-service settlement unreachable at {}, using local success: {}", url, e.getMessage());
+            log.error("Fail-closed INV-1/INV-7: Remote balance-service settlement failed at {}: {}", url, e.getMessage());
+            return new SettleResult(false, null, "balance-service settlement unreachable: " + e.getMessage());
         }
-
-        return new SettleResult(true, "settle-" + reserveId, null);
     }
 
     @Override
     public void releaseReserve(String userId, String reserveId) {
-        localReserves.remove(reserveId);
+        String url = balanceServiceUrl + "/api/v1/balance/reserves/" + reserveId + "/release";
+        try {
+            restTemplate.postForEntity(url, Map.of("userId", userId), Map.class);
+        } catch (Exception e) {
+            log.error("Failed to release reserve {} on balance-service at {}: {}", reserveId, url, e.getMessage());
+        }
     }
 }

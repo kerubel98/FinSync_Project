@@ -25,8 +25,7 @@ public class DeliveryController {
             IDeliveryRepository repository,
             IBalanceServiceClient balanceServiceClient,
             CodeService codeService,
-            DeliveryQR deliveryQR
-    ) {
+            DeliveryQR deliveryQR) {
         this.repository = repository;
         this.balanceServiceClient = balanceServiceClient;
         this.codeService = codeService;
@@ -42,10 +41,17 @@ public class DeliveryController {
     // Request DTOs
     // ==========================================
 
-    public record PlaceDto(String area, String address, String phone) {}
-    public record ItemDto(String name, double weightKg, String pictureRef) {}
-    public record FeesPayload(BigDecimal itemTotal, BigDecimal deliveryFee, BigDecimal serviceFee) {}
-    public record GeoPointPayload(double lat, double lng) {}
+    public record PlaceDto(String area, String address, String phone) {
+    }
+
+    public record ItemDto(String name, double weightKg, String pictureRef) {
+    }
+
+    public record FeesPayload(BigDecimal itemTotal, BigDecimal deliveryFee, BigDecimal serviceFee) {
+    }
+
+    public record GeoPointPayload(double lat, double lng) {
+    }
 
     public record CreateDeliveryRequest(
             String customerId,
@@ -57,51 +63,76 @@ public class DeliveryController {
             FeesPayload fees,
             GeoPointPayload destination,
             Double scanRadiusMeters,
-            Boolean autoReserve
-    ) {}
+            Boolean autoReserve) {
+    }
 
-    public record ReserveRequest(String reserveId, String payerId, BigDecimal amount) {}
-    public record ActionRequest(String by) {}
-    public record AssignRequest(String courierId) {}
-    public record PreparePickupRequest(String courierId, String photoRef, String itemId) {}
-    public record DispatchScanRequest(String token, String scannedByMerchantId) {}
-    public record HandoverCodeRequest(String by) {}
-    public record StartHandoverRequest(String token, String scannedBy, GeoPointPayload gps) {}
-    public record DisputeRequest(String byCustomerId, String reason) {}
-    public record SettleRequest(String merchantAccountId, String courierAccountId, String platformAccountId, String providerAccountId) {}
-    public record PickupRequest(String providerId) {}
-    public record ScanDeliveryRequest(String token, String payerId, GeoPointPayload gps) {}
+    public record ReserveRequest(String reserveId, String payerId, BigDecimal amount) {
+    }
+
+    public record ActionRequest(String by) {
+    }
+
+    public record AssignRequest(String courierId) {
+    }
+
+    public record PreparePickupRequest(String courierId, String photoRef, String itemId) {
+    }
+
+    public record DispatchScanRequest(String token, String scannedByMerchantId) {
+    }
+
+    public record HandoverCodeRequest(String by) {
+    }
+
+    public record StartHandoverRequest(String token, String scannedBy, GeoPointPayload gps) {
+    }
+
+    public record DisputeRequest(String byCustomerId, String reason) {
+    }
+
+    public record SettleRequest(String merchantAccountId, String courierAccountId, String platformAccountId,
+            String providerAccountId) {
+    }
+
+    public record PickupRequest(String providerId) {
+    }
+
+    public record ScanDeliveryRequest(String token, String payerId, GeoPointPayload gps) {
+    }
 
     // ==========================================
     // 1. Order Creation & Fund Reservation
     // ==========================================
 
-    @PostMapping({"/api/v1/deliveries", "/api/v1/deliveries/request"})
+    @PostMapping({ "/api/v1/deliveries", "/api/v1/deliveries/request" })
     public ResponseEntity<?> createDelivery(@RequestBody CreateDeliveryRequest request) {
         String payer = request.customerId() != null ? request.customerId() : request.payerId();
         if (payer == null || request.merchantId() == null || request.fees() == null || request.destination() == null) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Missing required fields: customerId/payerId, merchantId, fees, destination"));
+            return ResponseEntity.badRequest().body(
+                    Map.of("error", "Missing required fields: customerId/payerId, merchantId, fees, destination"));
         }
 
         try {
             Fees fees = new Fees(
                     Money.of(request.fees().itemTotal()),
                     Money.of(request.fees().deliveryFee()),
-                    Money.of(request.fees().serviceFee())
-            );
+                    Money.of(request.fees().serviceFee()));
             GeoPoint dest = new GeoPoint(request.destination().lat(), request.destination().lng());
             double radius = request.scanRadiusMeters() != null ? request.scanRadiusMeters() : 100.0;
 
             Place pickup = request.pickup() != null
-                    ? new Place(request.pickup().area(), request.pickup().address(), request.pickup().phone() != null ? request.pickup().phone() : "")
+                    ? new Place(request.pickup().area(), request.pickup().address(),
+                            request.pickup().phone() != null ? request.pickup().phone() : "")
                     : new Place("Bole District", "Merchant Main Store, Bole Rd", "+251911223344");
 
             Place dropoff = request.dropoff() != null
-                    ? new Place(request.dropoff().area(), request.dropoff().address(), request.dropoff().phone() != null ? request.dropoff().phone() : "")
+                    ? new Place(request.dropoff().area(), request.dropoff().address(),
+                            request.dropoff().phone() != null ? request.dropoff().phone() : "")
                     : new Place("Kazanchis", "Customer Residence, Bldg 4B", "+251911998877");
 
             Item item = request.item() != null
-                    ? new Item(request.item().name(), request.item().weightKg(), request.item().pictureRef() != null ? request.item().pictureRef() : "")
+                    ? new Item(request.item().name(), request.item().weightKg(),
+                            request.item().pictureRef() != null ? request.item().pictureRef() : "")
                     : new Item("Standard Parcel", 1.2, "");
 
             DeliveryOrder order = new DeliveryOrder(
@@ -113,15 +144,15 @@ public class DeliveryController {
                     dest,
                     item,
                     fees,
-                    radius
-            );
+                    radius);
 
             // Reserve funds via balance-service (INV-1, INV-7)
             boolean autoReserve = request.autoReserve() == null || request.autoReserve();
             if (autoReserve) {
                 var reserveRes = balanceServiceClient.reserve(payer, order.getOrderId(), order.getLockAmount());
                 if (!reserveRes.ok()) {
-                    return ResponseEntity.badRequest().body(Map.of("error", "Failed to reserve customer funds: " + reserveRes.reason()));
+                    return ResponseEntity.badRequest()
+                            .body(Map.of("error", "Failed to reserve customer funds: " + reserveRes.reason()));
                 }
                 order.reserve(reserveRes.reserveId(), payer, order.getLockAmount());
             }
@@ -132,8 +163,7 @@ public class DeliveryController {
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
                     "lockAmount", order.getLockAmount().getAmount(),
-                    "reserveId", order.getReserveId() != null ? order.getReserveId() : ""
-            ));
+                    "reserveId", order.getReserveId() != null ? order.getReserveId() : ""));
         } catch (Exception e) {
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(Map.of("error", e.getMessage()));
         }
@@ -155,22 +185,32 @@ public class DeliveryController {
         resp.put("status", order.getStatus().name());
         resp.put("lockAmount", order.getLockAmount().getAmount());
         resp.put("reserveId", order.getReserveId() != null ? order.getReserveId() : "");
-        resp.put("pickupToken", order.getPickupToken() != null ? order.getPickupToken() : "");
-        resp.put("handoverToken", order.getHandoverToken() != null ? order.getHandoverToken() : "");
+        resp.put("pickupCodeIssued", order.getPickupToken() != null);
+        resp.put("handoverCodeIssued", order.getHandoverToken() != null);
         resp.put("visibleToProviders", order.isVisibleToProviders());
         return ResponseEntity.ok(resp);
+    }
+
+    private ResponseEntity<?> verifyActor(String headerActorId, String claimedActorId) {
+        if (headerActorId != null && !headerActorId.isBlank() && !headerActorId.equals(claimedActorId)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body(Map.of("error", "Caller X-Actor-Id does not match claimed actor"));
+        }
+        return null;
     }
 
     @PostMapping("/api/v1/deliveries/{orderId}/reserve")
     public ResponseEntity<?> reserveOrder(@PathVariable("orderId") String orderId, @RequestBody ReserveRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
             order.reserve(req.reserveId(), req.payerId(), Money.of(req.amount()));
             repository.save(order);
-            return ResponseEntity.ok(Map.of("orderId", order.getOrderId(), "status", order.getStatus().name(), "reserveId", req.reserveId()));
+            return ResponseEntity.ok(Map.of("orderId", order.getOrderId(), "status", order.getStatus().name(),
+                    "reserveId", req.reserveId()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -181,13 +221,18 @@ public class DeliveryController {
     // ==========================================
 
     @PostMapping("/api/v1/deliveries/{orderId}/accept")
-    public ResponseEntity<?> acceptOrder(@PathVariable("orderId") String orderId, @RequestBody(required = false) ActionRequest req) {
+    public ResponseEntity<?> acceptOrder(@PathVariable("orderId") String orderId,
+            @RequestHeader(value = "X-Actor-Id", required = false) String actorId,
+            @RequestBody(required = false) ActionRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
             String by = req != null && req.by() != null ? req.by() : "MERCHANT";
+            var authErr = verifyActor(actorId, by);
+            if (authErr != null) return authErr;
             order.accept(by);
             repository.save(order);
             return ResponseEntity.ok(Map.of("orderId", order.getOrderId(), "status", order.getStatus().name()));
@@ -197,19 +242,25 @@ public class DeliveryController {
     }
 
     @PostMapping("/api/v1/deliveries/{orderId}/decline")
-    public ResponseEntity<?> declineOrder(@PathVariable("orderId") String orderId, @RequestBody(required = false) ActionRequest req) {
+    public ResponseEntity<?> declineOrder(@PathVariable("orderId") String orderId,
+            @RequestHeader(value = "X-Actor-Id", required = false) String actorId,
+            @RequestBody(required = false) ActionRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
             String by = req != null && req.by() != null ? req.by() : "MERCHANT";
+            var authErr = verifyActor(actorId, by);
+            if (authErr != null) return authErr;
             String reserveIdToRelease = order.decline(by);
             if (reserveIdToRelease != null) {
                 balanceServiceClient.releaseReserve(order.getCustomerId(), reserveIdToRelease);
             }
             repository.save(order);
-            return ResponseEntity.ok(Map.of("orderId", order.getOrderId(), "status", order.getStatus().name(), "releasedReserveId", reserveIdToRelease != null ? reserveIdToRelease : ""));
+            return ResponseEntity.ok(Map.of("orderId", order.getOrderId(), "status", order.getStatus().name(),
+                    "releasedReserveId", reserveIdToRelease != null ? reserveIdToRelease : ""));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -222,13 +273,15 @@ public class DeliveryController {
     @PostMapping("/api/v1/deliveries/{orderId}/assign")
     public ResponseEntity<?> assignCourier(@PathVariable("orderId") String orderId, @RequestBody AssignRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
             order.assign(req.courierId());
             repository.save(order);
-            return ResponseEntity.ok(Map.of("orderId", order.getOrderId(), "status", order.getStatus().name(), "courierId", order.getCourierId()));
+            return ResponseEntity.ok(Map.of("orderId", order.getOrderId(), "status", order.getStatus().name(),
+                    "courierId", order.getCourierId()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -237,7 +290,8 @@ public class DeliveryController {
     @GetMapping("/api/v1/deliveries/{orderId}/portal-view")
     public ResponseEntity<?> portalView(@PathVariable("orderId") String orderId) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         try {
             return ResponseEntity.ok(opt.get().portalView());
         } catch (Exception e) {
@@ -246,9 +300,11 @@ public class DeliveryController {
     }
 
     @GetMapping("/api/v1/deliveries/{orderId}/courier-view")
-    public ResponseEntity<?> courierView(@PathVariable("orderId") String orderId, @RequestParam("courierId") String courierId) {
+    public ResponseEntity<?> courierView(@PathVariable("orderId") String orderId,
+            @RequestParam("courierId") String courierId) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         try {
             return ResponseEntity.ok(opt.get().courierView(courierId));
         } catch (Exception e) {
@@ -261,9 +317,11 @@ public class DeliveryController {
     // ==========================================
 
     @PostMapping("/api/v1/deliveries/{orderId}/pickup/prepare")
-    public ResponseEntity<?> preparePickup(@PathVariable("orderId") String orderId, @RequestBody PreparePickupRequest req) {
+    public ResponseEntity<?> preparePickup(@PathVariable("orderId") String orderId,
+            @RequestBody PreparePickupRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
@@ -274,8 +332,7 @@ public class DeliveryController {
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
                     "pickupToken", token,
-                    "itemPhoto", photo
-            ));
+                    "itemPhoto", photo));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -284,7 +341,8 @@ public class DeliveryController {
     @PostMapping("/api/v1/deliveries/{orderId}/dispatch")
     public ResponseEntity<?> dispatch(@PathVariable("orderId") String orderId, @RequestBody DispatchScanRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
@@ -296,8 +354,7 @@ public class DeliveryController {
             return ResponseEntity.ok(Map.of(
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
-                    "dispatched", true
-            ));
+                    "dispatched", true));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -306,7 +363,8 @@ public class DeliveryController {
     @PostMapping("/api/v1/deliveries/{orderId}/transit/start")
     public ResponseEntity<?> startTransit(@PathVariable("orderId") String orderId, @RequestBody ActionRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
@@ -315,8 +373,7 @@ public class DeliveryController {
             return ResponseEntity.ok(Map.of(
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
-                    "inTransit", true
-            ));
+                    "inTransit", true));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -327,9 +384,11 @@ public class DeliveryController {
     // ==========================================
 
     @PostMapping("/api/v1/deliveries/{orderId}/handover/code")
-    public ResponseEntity<?> issueHandoverCode(@PathVariable("orderId") String orderId, @RequestBody HandoverCodeRequest req) {
+    public ResponseEntity<?> issueHandoverCode(@PathVariable("orderId") String orderId,
+            @RequestBody HandoverCodeRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
@@ -338,17 +397,18 @@ public class DeliveryController {
             return ResponseEntity.ok(Map.of(
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
-                    "handoverToken", token
-            ));
+                    "handoverToken", token));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
     @PostMapping("/api/v1/deliveries/{orderId}/handover/start")
-    public ResponseEntity<?> startHandover(@PathVariable("orderId") String orderId, @RequestBody StartHandoverRequest req) {
+    public ResponseEntity<?> startHandover(@PathVariable("orderId") String orderId,
+            @RequestBody StartHandoverRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
@@ -361,47 +421,54 @@ public class DeliveryController {
             return ResponseEntity.ok(Map.of(
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
-                    "handoverStarted", true
-            ));
+                    "handoverStarted", true));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
     @PostMapping("/api/v1/deliveries/{orderId}/approve")
-    public ResponseEntity<?> approveDelivery(@PathVariable("orderId") String orderId, @RequestBody ActionRequest req) {
+    public ResponseEntity<?> approveDelivery(@PathVariable("orderId") String orderId,
+            @RequestHeader(value = "X-Actor-Id", required = false) String actorId,
+            @RequestBody ActionRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
+            var authErr = verifyActor(actorId, req.by());
+            if (authErr != null) return authErr;
             order.approve(req.by());
             repository.save(order);
             return ResponseEntity.ok(Map.of(
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
-                    "approved", true
-            ));
+                    "approved", true));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
     @PostMapping("/api/v1/deliveries/{orderId}/dispute")
-    public ResponseEntity<?> disputeDelivery(@PathVariable("orderId") String orderId, @RequestBody DisputeRequest req) {
+    public ResponseEntity<?> disputeDelivery(@PathVariable("orderId") String orderId,
+            @RequestHeader(value = "X-Actor-Id", required = false) String actorId,
+            @RequestBody DisputeRequest req) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         try {
+            var authErr = verifyActor(actorId, req.byCustomerId());
+            if (authErr != null) return authErr;
             order.dispute(req.byCustomerId(), req.reason());
             repository.save(order);
             return ResponseEntity.ok(Map.of(
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
                     "disputed", true,
-                    "reason", req.reason()
-            ));
+                    "reason", req.reason()));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -414,7 +481,8 @@ public class DeliveryController {
     @PostMapping("/api/v1/deliveries/{orderId}/settle")
     public ResponseEntity<?> settle(@PathVariable("orderId") String orderId, @RequestBody SettleRequest body) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
 
         String courierAcc = body.courierAccountId() != null ? body.courierAccountId() : body.providerAccountId();
@@ -424,7 +492,9 @@ public class DeliveryController {
 
         // INV-7: Visual Approval Gate Check
         if (order.getStatus() != DeliveryStatus.APPROVED) {
-            return ResponseEntity.badRequest().body(Map.of("error", "Cannot settle delivery order before customer visual inspection approval (Current: " + order.getStatus() + ")"));
+            return ResponseEntity.badRequest().body(
+                    Map.of("error", "Cannot settle delivery order before customer visual inspection approval (Current: "
+                            + order.getStatus() + ")"));
         }
 
         try {
@@ -433,7 +503,8 @@ public class DeliveryController {
             if (order.getReserveId() != null) {
                 var settleRes = balanceServiceClient.settleReserve(order.getCustomerId(), order.getReserveId(), splits);
                 if (!settleRes.ok()) {
-                    return ResponseEntity.badRequest().body(Map.of("error", "Settlement rejected by balance-service: " + settleRes.reason()));
+                    return ResponseEntity.badRequest()
+                            .body(Map.of("error", "Settlement rejected by balance-service: " + settleRes.reason()));
                 }
             }
 
@@ -441,8 +512,7 @@ public class DeliveryController {
             return ResponseEntity.ok(Map.of(
                     "orderId", order.getOrderId(),
                     "status", order.getStatus().name(),
-                    "splits", splits
-            ));
+                    "splits", splits));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -455,17 +525,19 @@ public class DeliveryController {
     @PostMapping("/api/v1/deliveries/{orderId}/merchant-confirm")
     public ResponseEntity<?> legacyMerchantConfirm(@PathVariable("orderId") String orderId) {
         var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
+        if (opt.isEmpty())
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
         DeliveryOrder order = opt.get();
         try {
             if (order.getStatus() == DeliveryStatus.RESERVED) {
                 order.accept("MERCHANT");
             }
+            String qrToken = deliveryQR.issue(order.getOrderId());
             repository.save(order);
             return ResponseEntity.ok(Map.of(
                     "orderId", order.getOrderId(),
-                    "status", order.getStatus().name()
-            ));
+                    "status", order.getStatus().name(),
+                    "qrToken", qrToken));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
@@ -473,43 +545,14 @@ public class DeliveryController {
 
     @PostMapping("/api/v1/deliveries/{orderId}/pickup")
     public ResponseEntity<?> legacyPickup(@PathVariable("orderId") String orderId, @RequestBody PickupRequest body) {
-        var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
-        DeliveryOrder order = opt.get();
-        try {
-            order.pickUp(body.providerId());
-            repository.save(order);
-            return ResponseEntity.ok(Map.of(
-                    "orderId", order.getOrderId(),
-                    "status", order.getStatus().name(),
-                    "providerId", order.getCourierId()
-            ));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+        return ResponseEntity.status(HttpStatus.GONE).body(Map.of(
+                "error", "Legacy /pickup endpoint retired; use /assign, /pickup/prepare, /dispatch, and /transit/start (INV-7)"));
     }
 
     @PostMapping("/api/v1/deliveries/{orderId}/scan")
-    public ResponseEntity<?> legacyScan(@PathVariable("orderId") String orderId, @RequestBody ScanDeliveryRequest body) {
-        var opt = repository.findById(orderId);
-        if (opt.isEmpty()) return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "Delivery order not found"));
-        DeliveryOrder order = opt.get();
-        try {
-            GeoPoint point = new GeoPoint(body.gps().lat(), body.gps().lng());
-            ScanResult result = order.startHandover(body.token(), "CUSTOMER", point, codeService);
-            if (!result.ok()) {
-                return ResponseEntity.badRequest().body(Map.of("error", result.reason()));
-            }
-            // Auto approve for legacy test compatibility
-            order.approve(body.payerId());
-            repository.save(order);
-            return ResponseEntity.ok(Map.of(
-                    "orderId", order.getOrderId(),
-                    "status", order.getStatus().name(),
-                    "delivered", true
-            ));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        }
+    public ResponseEntity<?> legacyScan(@PathVariable("orderId") String orderId,
+            @RequestBody ScanDeliveryRequest body) {
+        return ResponseEntity.status(HttpStatus.GONE).body(Map.of(
+                "error", "Legacy /scan endpoint retired; use /handover/start followed by customer /approve (INV-7)"));
     }
 }

@@ -1,10 +1,12 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'core/crypto/asymmetric_qr_verifier.dart';
 import 'core/network/api_client.dart';
 import 'core/theme/finsync_theme.dart';
-import 'features/payer/ui/payer_screen.dart';
+import 'core/theme/liquid_glass.dart';
 import 'features/cashier/ui/cashier_screen.dart';
 import 'features/courier/ui/courier_screen.dart';
+import 'features/payer/ui/payer_screen.dart';
 
 void main() {
   runApp(const FinSyncApp());
@@ -16,169 +18,164 @@ class FinSyncApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'FinSync Mobile',
-      theme: FinSyncTheme.themeData,
+      title: 'FinSync',
       debugShowCheckedModeBanner: false,
+      theme: FinSyncTheme.themeData,
       home: const MainNavigationScreen(),
     );
   }
 }
 
-class PublicKeyCache {
-  static String? cachedPem;
-}
-
 class MainNavigationScreen extends StatefulWidget {
-  final String? initialPublicKeyPem;
-
-  const MainNavigationScreen({super.key, this.initialPublicKeyPem});
+  const MainNavigationScreen({super.key});
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
 }
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
-  int _currentIndex = 0;
   final ApiClient _apiClient = ApiClient();
   AsymmetricQRVerifier? _verifier;
-  String _keyStatus = 'Loading NIST P-256 Public Key...';
+  int _selectedIndex = 0;
+  String _keySyncStatus = 'Public key not synced';
 
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialPublicKeyPem != null) {
-      PublicKeyCache.cachedPem = widget.initialPublicKeyPem;
-      _verifier = AsymmetricQRVerifier.fromPem(widget.initialPublicKeyPem!);
-      _keyStatus = 'NIST P-256 Public Key Cached (Offline Ready)';
-    } else {
-      _loadPublicKey();
-    }
-  }
-
-  Future<void> _loadPublicKey() async {
+  Future<void> _syncPublicKey() async {
     try {
       final pem = await _apiClient.fetchPublicKey();
-      PublicKeyCache.cachedPem = pem;
-      if (!mounted) return;
       setState(() {
         _verifier = AsymmetricQRVerifier.fromPem(pem);
-        _keyStatus = 'NIST P-256 Public Key Cached (Offline Ready)';
+        _keySyncStatus = 'NIST P-256 public key cached for offline verification';
       });
     } catch (e) {
-      if (!mounted) return;
-      final cached = PublicKeyCache.cachedPem;
-      if (cached != null) {
-        setState(() {
-          _verifier = AsymmetricQRVerifier.fromPem(cached);
-          _keyStatus = 'Using local public key cache (Offline Mode)';
-        });
-      } else {
-        setState(() {
-          _verifier = null;
-          _keyStatus = 'Offline: Public key not cached yet';
-        });
-      }
+      setState(() {
+        _keySyncStatus = 'Failed to sync public key: $e';
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final screens = [
+    final pages = [
       PayerScreen(apiClient: _apiClient, verifier: _verifier),
       CashierScreen(apiClient: _apiClient),
       CourierScreen(apiClient: _apiClient),
-      _buildHealthScreen(),
+      _RailsStatusView(
+        keySyncStatus: _keySyncStatus,
+        isSynced: _verifier != null,
+        onSyncKey: _syncPublicKey,
+      ),
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: FinSyncTheme.primary,
-                borderRadius: BorderRadius.circular(4),
+    return EthSwitchBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          title: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('FinSync'),
+              Text(
+                'on EthSwitch',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: FinSyncTheme.accentCyan,
+                  fontWeight: FontWeight.normal,
+                ),
               ),
-              child: const Text('FinSync', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14)),
-            ),
-            const SizedBox(width: 8),
-            const Text('on EthSwitch', style: TextStyle(fontWeight: FontWeight.w300)),
-          ],
+            ],
+          ),
         ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(24),
-          child: Container(
-            color: Colors.black26,
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.lock, size: 12, color: _verifier != null ? FinSyncTheme.successGreen : FinSyncTheme.accentCyan),
-                const SizedBox(width: 6),
-                Text(_keyStatus, style: const TextStyle(fontSize: 10, color: FinSyncTheme.textMuted)),
-              ],
+        body: pages[_selectedIndex],
+        bottomNavigationBar: ClipRRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.14),
+                    Colors.white.withValues(alpha: 0.06),
+                  ],
+                ),
+                border: Border(
+                  top: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
+                ),
+              ),
+              child: BottomNavigationBar(
+                currentIndex: _selectedIndex,
+                type: BottomNavigationBarType.fixed,
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                selectedItemColor: FinSyncTheme.primary,
+                unselectedItemColor: FinSyncTheme.textMuted,
+                onTap: (index) => setState(() => _selectedIndex = index),
+                items: const [
+                  BottomNavigationBarItem(icon: Icon(Icons.qr_code_scanner), label: 'Payer'),
+                  BottomNavigationBarItem(icon: Icon(Icons.point_of_sale), label: 'Cashier Till'),
+                  BottomNavigationBarItem(icon: Icon(Icons.local_shipping), label: 'Courier'),
+                  BottomNavigationBarItem(icon: Icon(Icons.account_balance), label: 'Rails'),
+                ],
+              ),
             ),
           ),
         ),
       ),
-      body: screens[_currentIndex],
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
-        onTap: (idx) => setState(() => _currentIndex = idx),
-        backgroundColor: FinSyncTheme.cardBackground,
-        selectedItemColor: FinSyncTheme.primary,
-        unselectedItemColor: FinSyncTheme.textMuted,
-        type: BottomNavigationBarType.fixed,
-        items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.payment), label: 'Payer'),
-          BottomNavigationBarItem(icon: Icon(Icons.point_of_sale), label: 'Cashier Till'),
-          BottomNavigationBarItem(icon: Icon(Icons.local_shipping), label: 'Courier'),
-          BottomNavigationBarItem(icon: Icon(Icons.health_and_safety), label: 'Rails'),
-        ],
-      ),
     );
   }
+}
 
-  Widget _buildHealthScreen() {
-    return FutureBuilder<Map<String, bool>>(
-      future: _apiClient.checkSystemHealth(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final services = snapshot.data!;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            const Text(
-              'National Switch & Core Services Gateway Status',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: FinSyncTheme.accentCyan),
-            ),
-            const SizedBox(height: 12),
-            ...services.entries.map((entry) {
-              return Card(
-                child: ListTile(
-                  leading: Icon(
-                    entry.value ? Icons.check_circle : Icons.error,
-                    color: entry.value ? FinSyncTheme.successGreen : FinSyncTheme.errorRed,
+class _RailsStatusView extends StatelessWidget {
+  final String keySyncStatus;
+  final bool isSynced;
+  final VoidCallback onSyncKey;
+
+  const _RailsStatusView({
+    required this.keySyncStatus,
+    required this.isSynced,
+    required this.onSyncKey,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      children: [
+        LiquidGlassCard(
+          selected: isSynced,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'EthSwitch National Rails',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
-                  title: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.bold)),
-                  trailing: Text(
-                    entry.value ? 'ONLINE' : 'OFFLINE',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: entry.value ? FinSyncTheme.successGreen : FinSyncTheme.errorRed,
-                    ),
+                  LiquidGlassChip(
+                    label: isSynced ? 'P-256 Cached' : 'Offline Key Pending',
+                    color: isSynced ? FinSyncTheme.successGreen : const Color(0xFFFF9B5E),
                   ),
-                ),
-              );
-            }),
-          ],
-        );
-      },
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                keySyncStatus,
+                style: const TextStyle(color: FinSyncTheme.textMuted, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              LiquidGlassButton(
+                label: 'Sync ECDSA Public Key',
+                icon: Icons.key_outlined,
+                onPressed: onSyncKey,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

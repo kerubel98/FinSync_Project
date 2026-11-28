@@ -82,6 +82,26 @@ public class DeliveryOrder {
         this(customerId, merchantId, fees, destination, 100.0, null);
     }
 
+    /** Copy constructor for snapshot isolation in repository storage (AUD-DLV-005). */
+    public DeliveryOrder(DeliveryOrder source) {
+        this.orderId = source.orderId;
+        this.customerId = source.customerId;
+        this.merchantId = source.merchantId;
+        this.pickup = source.pickup;
+        this.dropoff = source.dropoff;
+        this.destination = source.destination;
+        this.item = source.item;
+        this.fees = source.fees;
+        this.scanRadiusMeters = source.scanRadiusMeters;
+        this.status = source.status;
+        this.reserveId = source.reserveId;
+        this.courierId = source.courierId;
+        this.itemPhoto = source.itemPhoto;
+        this.pickupToken = source.pickupToken;
+        this.handoverToken = source.handoverToken;
+        this.disputeReason = source.disputeReason;
+    }
+
     // Getters & Aliases
     public String getOrderId() { return orderId; }
     public String getCustomerId() { return customerId; }
@@ -133,13 +153,16 @@ public class DeliveryOrder {
      * Binds internal BalanceReserve from balance-service.
      */
     public void reserve(String reserveId, String payerId, Money amount) {
-        move(new DeliveryStatus[]{DeliveryStatus.REQUESTED}, DeliveryStatus.RESERVED);
+        if (reserveId == null || reserveId.isBlank()) {
+            throw new IllegalArgumentException("reserveId cannot be null or blank");
+        }
         if (!this.customerId.equals(payerId)) {
             throw new IllegalArgumentException("Reserve payer does not match delivery customer");
         }
         if (!this.fees.total().equals(amount)) {
             throw new IllegalArgumentException("Reserved amount " + amount + " does not match total fees " + this.fees.total());
         }
+        move(new DeliveryStatus[]{DeliveryStatus.REQUESTED}, DeliveryStatus.RESERVED);
         this.reserveId = reserveId;
     }
 
@@ -280,11 +303,10 @@ public class DeliveryOrder {
      * Generates a HANDOVER code issued by courier or customer.
      */
     public String issueHandoverCode(String by, CodeService codes) {
-        boolean validParty = ("COURIER".equalsIgnoreCase(by) && by.equalsIgnoreCase(this.courierId != null ? "COURIER" : ""))
-                || ("CUSTOMER".equalsIgnoreCase(by) || this.customerId.equals(by))
-                || ("COURIER".equalsIgnoreCase(by) || (this.courierId != null && this.courierId.equals(by)));
-        if (!validParty) {
-            throw new IllegalArgumentException("Only customer or courier can issue handover code");
+        boolean isCourier = this.courierId != null && (this.courierId.equals(by) || "COURIER".equalsIgnoreCase(by));
+        boolean isCustomer = this.customerId.equals(by) || "CUSTOMER".equalsIgnoreCase(by);
+        if (!isCourier && !isCustomer) {
+            throw new IllegalArgumentException("Only assigned courier or customer can issue handover code");
         }
         if (this.status != DeliveryStatus.IN_TRANSIT) {
             throw new IllegalStateException("Handover code can only be issued when order is IN_TRANSIT");
@@ -361,6 +383,16 @@ public class DeliveryOrder {
      * Executes atomic split payout against balance-service reserve.
      */
     public List<Split> settle(String merchantAccountId, String courierAccountId, String platformAccountId) {
+        if (merchantAccountId == null || merchantAccountId.isBlank()
+                || courierAccountId == null || courierAccountId.isBlank()
+                || platformAccountId == null || platformAccountId.isBlank()) {
+            throw new IllegalArgumentException("Settlement beneficiary account IDs cannot be null or blank");
+        }
+        if (merchantAccountId.equals(this.customerId)
+                || (this.courierId != null && merchantAccountId.equals(this.courierId))
+                || merchantAccountId.equals(courierAccountId)) {
+            throw new IllegalArgumentException("INV-2 Beneficiary Lockdown: Invalid merchant settlement account");
+        }
         move(new DeliveryStatus[]{DeliveryStatus.APPROVED}, DeliveryStatus.SETTLED);
         return List.of(
                 new Split(merchantAccountId, this.fees.itemTotal(), "items"),
@@ -399,13 +431,45 @@ public class DeliveryOrder {
         return this.reserveId;
     }
 
-    // Backward-compatibility support for old test suite
+    // Legacy compatibility methods hardened to enforce INV-7 state machine
     public void pickUp(String courierId) {
-        if (this.status == DeliveryStatus.ACCEPTED) {
-            assign(courierId);
-        } else {
-            this.courierId = courierId;
+        if (courierId == null || courierId.isBlank()) {
+            throw new IllegalArgumentException("courierId cannot be null or blank");
         }
-        this.status = DeliveryStatus.IN_TRANSIT;
+        if (this.courierId != null && !this.courierId.equals(courierId)) {
+            throw new IllegalArgumentException("Courier does not match assigned courier");
+        }
+        move(new DeliveryStatus[]{DeliveryStatus.DISPATCHED}, DeliveryStatus.IN_TRANSIT);
+        this.courierId = courierId;
+    }
+
+    public ScanResult scanDelivery(String token, String payerId, GeoPoint gps, DeliveryQR qr, Instant now) {
+        if (this.status != DeliveryStatus.IN_TRANSIT) {
+            return ScanResult.failure("Order is not currently in transit");
+        }
+        if (!this.customerId.equals(payerId)) {
+            return ScanResult.failure("Only the payer can confirm delivery");
+        }
+        DeliveryQR.VerificationResult v = qr.verify(token, now);
+        if (!v.ok()) {
+            return ScanResult.failure(v.reason());
+        }
+        if (!v.payload().oid().equals(this.orderId)) {
+            return ScanResult.failure("Code is for a different order");
+        }
+        double distance = GeofenceValidator.distanceMeters(gps, this.destination);
+        if (distance > this.scanRadiusMeters) {
+            return ScanResult.failure("Not at the delivery location");
+        }
+        if (!qr.use(v.payload())) {
+            return ScanResult.failure("Code already used");
+        }
+        // INV-7: Handover scan transitions to HANDOVER_STARTED; explicit approve() is still required
+        this.status = DeliveryStatus.HANDOVER_STARTED;
+        return ScanResult.success();
+    }
+
+    public ScanResult scanDelivery(String token, String payerId, GeoPoint gps, DeliveryQR qr) {
+        return scanDelivery(token, payerId, gps, qr, Instant.now());
     }
 }

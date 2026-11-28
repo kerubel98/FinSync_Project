@@ -176,4 +176,36 @@ class DeliveryOrderTest {
         assertThrows(IllegalArgumentException.class, () -> new ItemPhoto("url", "TOO-LONG-ID-123456789"));
         assertDoesNotThrow(() -> new ItemPhoto("https://cdn.com/p.jpg", "A-123-Z"));
     }
+
+    @Test
+    void testReserveValidatesBeforeMutatingState() {
+        DeliveryOrder order = createOrder();
+        assertThrows(IllegalArgumentException.class, () ->
+                order.reserve("res-1", "wrong-payer", Money.of("360.00")));
+        assertEquals(DeliveryStatus.REQUESTED, order.getStatus());
+
+        assertThrows(IllegalArgumentException.class, () ->
+                order.reserve("res-1", "customer-1", Money.of("100.00")));
+        assertEquals(DeliveryStatus.REQUESTED, order.getStatus());
+    }
+
+    @Test
+    void testSettleRejectsInvalidOrConflictingBeneficiaries() {
+        DeliveryOrder order = createOrder();
+        order.reserve("res-1", "customer-1", Money.of("360.00"));
+        order.accept("MERCHANT");
+        order.assign("courier-1");
+        String pToken = order.preparePickup("courier-1", new ItemPhoto("https://cdn.com/p.jpg", "A-1"), codeService);
+        order.dispatch(pToken, "merchant-1", codeService);
+        order.startTransit("courier-1");
+        String hToken = order.issueHandoverCode("COURIER", codeService);
+        order.startHandover(hToken, "CUSTOMER", destination, codeService);
+        order.approve("customer-1");
+
+        assertThrows(IllegalArgumentException.class, () ->
+                order.settle("customer-1", "courier-acc", "platform-acc"));
+        assertThrows(IllegalArgumentException.class, () ->
+                order.settle("same-acc", "same-acc", "platform-acc"));
+        assertEquals(DeliveryStatus.APPROVED, order.getStatus());
+    }
 }

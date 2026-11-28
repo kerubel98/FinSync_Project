@@ -14,11 +14,12 @@ public class InMemoryDeliveryRepository implements IDeliveryRepository {
 
     @Override
     public void save(DeliveryOrder order) {
-        store.put(order.getOrderId(), order);
+        store.put(order.getOrderId(), new DeliveryOrder(order));
     }
 
     @Override
     public Optional<DeliveryOrder> findById(String orderId) {
-        return Optional.ofNullable(store.get(orderId));
+        DeliveryOrder found = store.get(orderId);
+        return found != null ? Optional.of(new DeliveryOrder(found)) : Optional.empty();
     }
 }

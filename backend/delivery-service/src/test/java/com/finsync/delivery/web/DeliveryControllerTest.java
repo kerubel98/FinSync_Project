@@ -85,4 +85,65 @@ class DeliveryControllerTest {
         mockMvc.perform(get("/api/v1/deliveries/unknown"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    void testGetDeliveryOrderOmitsSensitiveTokens() throws Exception {
+        var order = new com.finsync.delivery.domain.DeliveryOrder(
+                "order-sec-1",
+                "customer-1",
+                "merchant-1",
+                new com.finsync.delivery.domain.Place("Bole", "Store", "+251911000000"),
+                new com.finsync.delivery.domain.Place("Kazanchis", "Home", "+251911999999"),
+                new com.finsync.delivery.domain.GeoPoint(9.03, 38.74),
+                new com.finsync.delivery.domain.Item("Watch", 0.5, ""),
+                new com.finsync.delivery.domain.Fees(
+                        com.finsync.common.domain.Money.of("200.00"),
+                        com.finsync.common.domain.Money.of("30.00"),
+                        com.finsync.common.domain.Money.of("10.00")
+                ),
+                100.0
+        );
+        given(repository.findById("order-sec-1")).willReturn(Optional.of(order));
+
+        mockMvc.perform(get("/api/v1/deliveries/order-sec-1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pickupToken").doesNotExist())
+                .andExpect(jsonPath("$.handoverToken").doesNotExist())
+                .andExpect(jsonPath("$.pickupCodeIssued").value(false))
+                .andExpect(jsonPath("$.handoverCodeIssued").value(false));
+    }
+
+    @Test
+    void testLegacyPickupAndScanReturnGone() throws Exception {
+        mockMvc.perform(post("/api/v1/deliveries/order-1/pickup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"providerId\":\"courier-1\"}"))
+                .andExpect(status().isGone());
+
+        mockMvc.perform(post("/api/v1/deliveries/order-1/scan")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"t\",\"payerId\":\"c\",\"gps\":{\"lat\":9.0,\"lng\":38.7}}"))
+                .andExpect(status().isGone());
+    }
+
+    @Test
+    void testAcceptRejectsMismatchedActorHeader() throws Exception {
+        var order = new com.finsync.delivery.domain.DeliveryOrder(
+                "customer-1",
+                "merchant-1",
+                new com.finsync.delivery.domain.Fees(
+                        com.finsync.common.domain.Money.of("200.00"),
+                        com.finsync.common.domain.Money.of("30.00"),
+                        com.finsync.common.domain.Money.of("10.00")
+                ),
+                new com.finsync.delivery.domain.GeoPoint(9.03, 38.74)
+        );
+        given(repository.findById("order-auth-1")).willReturn(Optional.of(order));
+
+        mockMvc.perform(post("/api/v1/deliveries/order-auth-1/accept")
+                        .header("X-Actor-Id", "attacker-id")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"by\":\"merchant-1\"}"))
+                .andExpect(status().isForbidden());
+    }
 }

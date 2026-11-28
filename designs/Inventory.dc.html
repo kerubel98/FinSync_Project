@@ -1,0 +1,49 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Items</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
+<style>
+body{margin:0}
+.f{font-family:Poppins,Inter,system-ui,sans-serif;color:#FFFFFF;box-sizing:border-box;display:flex;flex-direction:column;background:radial-gradient(circle at 12% 6%,rgba(242,116,33,.34) 0,transparent 42%),radial-gradient(circle at 88% 30%,rgba(0,229,255,.10) 0,transparent 38%),radial-gradient(circle at 20% 96%,rgba(242,116,33,.16) 0,transparent 36%),linear-gradient(165deg,#171E3D,#0F142A 60%,#0A0E1F)}
+.g{background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border-radius:24px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(255,255,255,.08)}
+.sel{border:1.5px solid rgba(242,116,33,.88);box-shadow:0 0 24px rgba(242,116,33,.22),inset 0 1px 0 rgba(255,255,255,.45)}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:999px;background:linear-gradient(180deg,#FF8B3D,#F27421);color:#0F142A;font:600 16px Poppins,Inter,system-ui,sans-serif;box-shadow:0 8px 20px rgba(242,116,33,.35),inset 0 1px 0 rgba(255,255,255,.45)}
+.b2{background:rgba(255,255,255,.10);color:#FFFFFF;border:1px solid rgba(255,255,255,.32);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}
+.mut{color:#CBD5E1;font-size:13px}
+.row{display:flex;justify-content:space-between;align-items:center}
+.chip{font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.ok{background:rgba(255,255,255,.16);color:#FFFFFF}
+.wn{background:rgba(242,116,33,.24);color:#FF9B5E;border-color:rgba(242,116,33,.35)}
+.tabs{display:flex;padding:8px 10px 18px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.06));border-top:1px solid rgba(255,255,255,.26);backdrop-filter:blur(32px) saturate(190%);-webkit-backdrop-filter:blur(32px) saturate(190%);box-shadow:inset 0 1px 0 rgba(255,255,255,.32)}
+.tab{flex:1;text-align:center;font-size:12px;color:#CBD5E1;padding:10px 0;min-height:44px;border-radius:999px}
+.on{color:#F27421;font-weight:700;background:rgba(242,116,33,.14)}
+.ln{border-top:1px solid rgba(255,255,255,.16)}
+.pad{padding:56px 20px 16px;flex:1;display:flex;flex-direction:column;gap:14px}
+.qr{background:#fff;border-radius:24px;padding:16px;text-align:center;color:#14201A;box-shadow:0 12px 30px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.4)}
+h1{margin:0;font-size:26px;font-weight:700}
+.in{display:block;width:100%;box-sizing:border-box;min-height:52px;border-radius:14px;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.1);color:#fff;padding:0 14px;font:400 16px Poppins,Inter,system-ui,sans-serif}.in::placeholder{color:#D3D3D3}.lbl{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px}.pill{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:22px;border:1px solid rgba(255,255,255,.35);font-size:14px}.pill.p1{background:#F27421;border-color:#F27421;color:#0F142A;font-weight:600}.dot{width:14px;height:14px;border-radius:7px;display:inline-block;flex:none}
+.seg{display:flex;gap:8px}.ph{background:rgba(255,255,255,.14);border-radius:14px;display:flex;align-items:center;justify-content:center;color:#D3D3D3;font-size:12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.sw{font-size:12px;font-weight:700;padding:4px 12px;border-radius:14px;background:rgba(255,255,255,.16)}.sw.y{background:#F27421;color:#0F142A}
+</style>
+</helmet>
+<div class="f" style="width:390px;height:844px">
+<div class="pad" style="gap:12px">
+<div class="row"><h1>Items</h1><span class="pill p1">Add item</span></div>
+<div class="mut">Prices here are live. Item QR codes never need reprinting when a price changes.</div>
+<div class="g" style="padding:0 16px"><div style="margin-top:-1px"></div><div class="row ln" style="padding:12px 0"><div style="display:flex;gap:12px;align-items:center"><div class="ph" style="width:48px;height:48px">Photo</div><div><b>Coffee</b><div class="mut">40 in stock Â· Item QR ready</div></div></div><b>150.00</b></div><div class="row ln" style="padding:12px 0"><div style="display:flex;gap:12px;align-items:center"><div class="ph" style="width:48px;height:48px">Photo</div><div><b>Tea</b><div class="mut">80 in stock Â· Item QR ready</div></div></div><b>50.00</b></div><div class="row ln" style="padding:12px 0"><div style="display:flex;gap:12px;align-items:center"><div class="ph" style="width:48px;height:48px">Photo</div><div><b>Coffee beans, 1 kg</b><div class="mut">12 in stock Â· Item QR ready</div></div></div><b>450.00</b></div></div>
+<div class="g"><div class="row"><div><b>Coffee beans, 1 kg</b><div class="mut">Photos, price and stock</div></div><span class="mut">Edit</span></div></div>
+</div><div class="tabs"><div class="tab ">Overview</div><div class="tab ">Orders</div><div class="tab on">Items</div><div class="tab ">Cashiers</div><div class="tab ">Books</div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

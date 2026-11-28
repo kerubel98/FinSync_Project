@@ -21,6 +21,8 @@
         <module>delivery-service</module>
         <module>tax-gateway-service</module>
         <module>balance-service</module>
+        <module>notification-service</module>
+        <module>catalog-service</module>
     </modules>
 
     <properties>

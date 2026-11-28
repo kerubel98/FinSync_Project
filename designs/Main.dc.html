@@ -1,4 +1,4 @@
-<!doctype html>
+﻿<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -11,22 +11,22 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap">
 <style>
 body{margin:0}
-.f{font-family:Poppins,Inter,system-ui,sans-serif;color:#FFFFFF;box-sizing:border-box;display:flex;flex-direction:column;background:radial-gradient(circle at 12% 6%,rgba(242,116,33,.30) 0,transparent 40%),radial-gradient(circle at 92% 38%,rgba(211,211,211,.10) 0,transparent 38%),radial-gradient(circle at 20% 96%,rgba(242,116,33,.14) 0,transparent 36%),linear-gradient(165deg,#171E3D,#0F142A 60%,#0A0E1F)}
-.g{background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:20px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
-.sel{border:2px solid #F27421}
-.btn{display:block;width:100%;min-height:52px;border:0;border-radius:16px;background:#F27421;color:#0F142A;font:600 16px Poppins,Inter,system-ui,sans-serif}
-.b2{background:rgba(255,255,255,.1);color:#FFFFFF;border:1.5px solid rgba(255,255,255,.4)}
-.mut{color:#D3D3D3;font-size:13px}
+.f{font-family:Poppins,Inter,system-ui,sans-serif;color:#FFFFFF;box-sizing:border-box;display:flex;flex-direction:column;background:radial-gradient(circle at 12% 6%,rgba(242,116,33,.34) 0,transparent 42%),radial-gradient(circle at 88% 30%,rgba(0,229,255,.10) 0,transparent 38%),radial-gradient(circle at 20% 96%,rgba(242,116,33,.16) 0,transparent 36%),linear-gradient(165deg,#171E3D,#0F142A 60%,#0A0E1F)}
+.g{background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.06));border:1px solid rgba(255,255,255,.28);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border-radius:24px;padding:16px;box-shadow:0 12px 32px rgba(0,0,0,.26),inset 0 1px 0 rgba(255,255,255,.38),inset 0 -1px 0 rgba(255,255,255,.08)}
+.sel{border:1.5px solid rgba(242,116,33,.88);box-shadow:0 0 24px rgba(242,116,33,.22),inset 0 1px 0 rgba(255,255,255,.45)}
+.btn{display:block;width:100%;min-height:52px;border:0;border-radius:999px;background:linear-gradient(180deg,#FF8B3D,#F27421);color:#0F142A;font:600 16px Poppins,Inter,system-ui,sans-serif;box-shadow:0 8px 20px rgba(242,116,33,.35),inset 0 1px 0 rgba(255,255,255,.45)}
+.b2{background:rgba(255,255,255,.10);color:#FFFFFF;border:1px solid rgba(255,255,255,.32);backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);box-shadow:inset 0 1px 0 rgba(255,255,255,.28)}
+.mut{color:#CBD5E1;font-size:13px}
 .row{display:flex;justify-content:space-between;align-items:center}
-.chip{font-size:12px;font-weight:700;padding:4px 10px;border-radius:20px}
+.chip{font-size:12px;font-weight:700;padding:4px 11px;border-radius:999px;border:1px solid rgba(255,255,255,.18);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
 .ok{background:rgba(255,255,255,.16);color:#FFFFFF}
-.wn{background:rgba(242,116,33,.22);color:#FF9B5E}
-.tabs{display:flex;padding:6px 8px 16px;background:rgba(255,255,255,.1);border-top:1px solid rgba(255,255,255,.2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-.tab{flex:1;text-align:center;font-size:12px;color:#D3D3D3;padding:12px 0;min-height:44px}
-.on{color:#F27421;font-weight:700}
+.wn{background:rgba(242,116,33,.24);color:#FF9B5E;border-color:rgba(242,116,33,.35)}
+.tabs{display:flex;padding:8px 10px 18px;background:linear-gradient(180deg,rgba(255,255,255,.14),rgba(255,255,255,.06));border-top:1px solid rgba(255,255,255,.26);backdrop-filter:blur(32px) saturate(190%);-webkit-backdrop-filter:blur(32px) saturate(190%);box-shadow:inset 0 1px 0 rgba(255,255,255,.32)}
+.tab{flex:1;text-align:center;font-size:12px;color:#CBD5E1;padding:10px 0;min-height:44px;border-radius:999px}
+.on{color:#F27421;font-weight:700;background:rgba(242,116,33,.14)}
 .ln{border-top:1px solid rgba(255,255,255,.16)}
 .pad{padding:56px 20px 16px;flex:1;display:flex;flex-direction:column;gap:14px}
-.qr{background:#fff;border-radius:20px;padding:16px;text-align:center;color:#14201A}
+.qr{background:#fff;border-radius:24px;padding:16px;text-align:center;color:#14201A;box-shadow:0 12px 30px rgba(0,0,0,.25),0 0 0 1px rgba(255,255,255,.4)}
 h1{margin:0;font-size:26px;font-weight:700}
 </style>
 </helmet>
@@ -34,16 +34,16 @@ h1{margin:0;font-size:26px;font-weight:700}
 <div class="pad" style="gap:12px">
 <div class="row"><h1>Confirm payment</h1><span class="mut">Cancel</span></div>
 <div class="g"><div class="row"><b style="font-size:17px">Abebe Coffee</b><span class="chip ok">Verified merchant</span></div>
-<div class="mut" style="margin-top:4px">Bole branch · CBE •••• 2210</div>
-<div class="mut">Served by Hana · +251 911 000 221</div></div>
+<div class="mut" style="margin-top:4px">Bole branch Â· CBE â€¢â€¢â€¢â€¢ 2210</div>
+<div class="mut">Served by Hana Â· +251 911 000 221</div></div>
 <div class="g" style="padding:4px 16px">
-<div class="row" style="padding:10px 0"><span>2 × Coffee</span><span>300.00</span></div>
-<div class="row ln" style="padding:10px 0"><span>1 × Tea</span><span>50.00</span></div>
+<div class="row" style="padding:10px 0"><span>2 Ã— Coffee</span><span>300.00</span></div>
+<div class="row ln" style="padding:10px 0"><span>1 Ã— Tea</span><span>50.00</span></div>
 <div class="row ln" style="padding:12px 0"><b>Total</b><b style="font-size:22px;color:#F27421">ETB 350.00</b></div></div>
 <b style="font-size:14px">Pay from</b>
-<div class="g sel" style="padding:12px 16px"><div class="row"><div><b>CBE •••• 6789</b><div class="mut">Approved by your bank</div></div><b style="color:#F27421">Selected</b></div></div>
-<div class="g" style="padding:12px 16px"><div class="row"><div><b>Dashen •••• 5678</b><div class="mut">Approved by your bank</div></div><span class="mut">Choose</span></div></div>
-<div class="mut">Within your daily limit · ETB 650 left today. Code valid for 01:48.</div>
+<div class="g sel" style="padding:12px 16px"><div class="row"><div><b>FinSync balance</b><div class="mut">ETB 1,290.00 available</div></div><b style="color:#F27421">Selected</b></div></div>
+<div class="g" style="padding:12px 16px"><div class="row"><div><b>CBE â€¢â€¢â€¢â€¢ 6789</b><div class="mut">Pay directly from your bank</div></div><span class="mut">Choose</span></div></div>
+<div class="mut">Within your daily limit Â· ETB 650 left today. Code valid for 01:48.</div>
 <div style="flex:1"></div>
 <button class="btn">Pay ETB 350.00</button>
 </div>

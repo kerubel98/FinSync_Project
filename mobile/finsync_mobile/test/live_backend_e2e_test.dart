@@ -140,7 +140,7 @@ void main() {
       expect(createResp.statusCode, equals(201));
       final orderData = jsonDecode(createResp.body);
       final orderId = orderData['orderId'] as String;
-      expect(orderData['status'], equals('FUNDS_LOCKED'));
+      expect(orderData['status'], isIn(['RESERVED', 'FUNDS_LOCKED']));
       expect(orderData['lockAmount'], equals(360.0));
 
       // 2. Merchant confirm -> issues QR

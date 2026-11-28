@@ -13,6 +13,8 @@ COPY user-service ./user-service
 COPY delivery-service ./delivery-service
 COPY tax-gateway-service ./tax-gateway-service
 COPY balance-service ./balance-service
+COPY notification-service ./notification-service
+COPY catalog-service ./catalog-service
 
 # Build and package all microservices into executable JARs
 RUN mvn clean package -DskipTests
