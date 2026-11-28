@@ -1,4 +1,3 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'core/crypto/asymmetric_qr_verifier.dart';
 import 'core/network/api_client.dart';
@@ -6,11 +5,15 @@ import 'core/theme/finsync_theme.dart';
 import 'core/theme/liquid_glass.dart';
 import 'features/cashier/ui/cashier_screen.dart';
 import 'features/courier/ui/courier_screen.dart';
+import 'features/merchant/ui/merchant_screen.dart';
+import 'features/onboarding/ui/onboarding_flow.dart';
 import 'features/payer/ui/payer_screen.dart';
 
 void main() {
   runApp(const FinSyncApp());
 }
+
+enum FinSyncRole { payer, merchant, cashier, courier }
 
 class FinSyncApp extends StatelessWidget {
   const FinSyncApp({super.key});
@@ -21,161 +24,118 @@ class FinSyncApp extends StatelessWidget {
       title: 'FinSync',
       debugShowCheckedModeBanner: false,
       theme: FinSyncTheme.themeData,
-      home: const MainNavigationScreen(),
+      home: const FinSyncRootShell(),
     );
   }
 }
 
-class MainNavigationScreen extends StatefulWidget {
-  const MainNavigationScreen({super.key});
+class FinSyncRootShell extends StatefulWidget {
+  const FinSyncRootShell({super.key});
 
   @override
-  State<MainNavigationScreen> createState() => _MainNavigationScreenState();
+  State<FinSyncRootShell> createState() => _FinSyncRootShellState();
 }
 
-class _MainNavigationScreenState extends State<MainNavigationScreen> {
+class _FinSyncRootShellState extends State<FinSyncRootShell> {
   final ApiClient _apiClient = ApiClient();
   AsymmetricQRVerifier? _verifier;
-  int _selectedIndex = 0;
-  String _keySyncStatus = 'Public key not synced';
 
-  Future<void> _syncPublicKey() async {
+  bool _onboarded = false;
+  FinSyncRole _role = FinSyncRole.payer;
+  String _userId = '';
+  String _bankName = '';
+  String _bankAccountId = '';
+
+  Future<void> _syncPublicKeySilently() async {
     try {
       final pem = await _apiClient.fetchPublicKey();
-      setState(() {
-        _verifier = AsymmetricQRVerifier.fromPem(pem);
-        _keySyncStatus = 'NIST P-256 public key cached for offline verification';
-      });
-    } catch (e) {
-      setState(() {
-        _keySyncStatus = 'Failed to sync public key: $e';
-      });
+      if (!mounted) return;
+      setState(() => _verifier = AsymmetricQRVerifier.fromPem(pem));
+    } catch (_) {
+      // Offline/unreachable until backend is running
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final pages = [
-      PayerScreen(apiClient: _apiClient, verifier: _verifier),
-      CashierScreen(apiClient: _apiClient),
-      CourierScreen(apiClient: _apiClient),
-      _RailsStatusView(
-        keySyncStatus: _keySyncStatus,
-        isSynced: _verifier != null,
-        onSyncKey: _syncPublicKey,
-      ),
-    ];
-
-    return EthSwitchBackground(
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          title: const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('FinSync'),
-              Text(
-                'on EthSwitch',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: FinSyncTheme.accentCyan,
-                  fontWeight: FontWeight.normal,
-                ),
-              ),
-            ],
-          ),
+  Widget _buildRoleSwitcher() {
+    final label = switch (_role) {
+      FinSyncRole.payer => 'Payer',
+      FinSyncRole.merchant => 'Merchant',
+      FinSyncRole.cashier => 'Cashier',
+      FinSyncRole.courier => 'Courier',
+    };
+    return PopupMenuButton<FinSyncRole>(
+      color: const Color(0xFF171E3D),
+      onSelected: (r) => setState(() => _role = r),
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: FinSyncRole.payer, child: Text('Payer')),
+        PopupMenuItem(value: FinSyncRole.merchant, child: Text('Merchant')),
+        PopupMenuItem(value: FinSyncRole.cashier, child: Text('Cashier')),
+        PopupMenuItem(value: FinSyncRole.courier, child: Text('Courier')),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
         ),
-        body: pages[_selectedIndex],
-        bottomNavigationBar: ClipRRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: 0.14),
-                    Colors.white.withValues(alpha: 0.06),
-                  ],
-                ),
-                border: Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
-                ),
-              ),
-              child: BottomNavigationBar(
-                currentIndex: _selectedIndex,
-                type: BottomNavigationBarType.fixed,
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                selectedItemColor: FinSyncTheme.primary,
-                unselectedItemColor: FinSyncTheme.textMuted,
-                onTap: (index) => setState(() => _selectedIndex = index),
-                items: const [
-                  BottomNavigationBarItem(icon: Icon(Icons.qr_code_scanner), label: 'Payer'),
-                  BottomNavigationBarItem(icon: Icon(Icons.point_of_sale), label: 'Cashier Till'),
-                  BottomNavigationBarItem(icon: Icon(Icons.local_shipping), label: 'Courier'),
-                  BottomNavigationBarItem(icon: Icon(Icons.account_balance), label: 'Rails'),
-                ],
-              ),
-            ),
-          ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            const SizedBox(width: 4),
+            const Icon(Icons.expand_more, size: 16),
+          ],
         ),
       ),
     );
   }
-}
-
-class _RailsStatusView extends StatelessWidget {
-  final String keySyncStatus;
-  final bool isSynced;
-  final VoidCallback onSyncKey;
-
-  const _RailsStatusView({
-    required this.keySyncStatus,
-    required this.isSynced,
-    required this.onSyncKey,
-  });
 
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-      children: [
-        LiquidGlassCard(
-          selected: isSynced,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'EthSwitch National Rails',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
-                  LiquidGlassChip(
-                    label: isSynced ? 'P-256 Cached' : 'Offline Key Pending',
-                    color: isSynced ? FinSyncTheme.successGreen : const Color(0xFFFF9B5E),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                keySyncStatus,
-                style: const TextStyle(color: FinSyncTheme.textMuted, fontSize: 13),
-              ),
-              const SizedBox(height: 16),
-              LiquidGlassButton(
-                label: 'Sync ECDSA Public Key',
-                icon: Icons.key_outlined,
-                onPressed: onSyncKey,
-              ),
-            ],
+    Widget body;
+    if (!_onboarded) {
+      body = OnboardingFlow(
+        apiClient: _apiClient,
+        onCompleted: ({
+          required String userId,
+          required String fullName,
+          required String bankName,
+          required String bankAccountId,
+        }) {
+          setState(() {
+            _userId = userId;
+            _bankName = bankName;
+            _bankAccountId = bankAccountId;
+            _onboarded = true;
+          });
+          _syncPublicKeySilently();
+        },
+      );
+    } else {
+      final switcher = _buildRoleSwitcher();
+      body = switch (_role) {
+        FinSyncRole.payer => PayerShell(
+            apiClient: _apiClient,
+            verifier: _verifier,
+            userId: _userId,
+            bankName: _bankName,
+            bankAccountId: _bankAccountId,
+            roleSwitcher: switcher,
           ),
+        FinSyncRole.merchant => MerchantShell(apiClient: _apiClient, roleSwitcher: switcher),
+        FinSyncRole.cashier => CashierScreen(apiClient: _apiClient, roleSwitcher: switcher),
+        FinSyncRole.courier => CourierScreen(apiClient: _apiClient, roleSwitcher: switcher),
+      };
+    }
+
+    return EthSwitchBackground(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 430),
+          child: body,
         ),
-      ],
+      ),
     );
   }
 }

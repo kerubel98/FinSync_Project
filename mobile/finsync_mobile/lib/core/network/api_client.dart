@@ -7,6 +7,8 @@ class ApiClient {
   final String deliveryBaseUrl;
   final String bankBaseUrl;
   final String balanceBaseUrl;
+  final String catalogBaseUrl;
+  final String userBaseUrl;
 
   ApiClient({
     this.paymentBaseUrl = 'http://localhost:3003',
@@ -14,7 +16,48 @@ class ApiClient {
     this.deliveryBaseUrl = 'http://localhost:3006',
     this.bankBaseUrl = 'http://localhost:3002',
     this.balanceBaseUrl = 'http://localhost:3008',
+    this.catalogBaseUrl = 'http://localhost:3010',
+    this.userBaseUrl = 'http://localhost:3001',
   });
+
+  /// Register user identity (Step 1: SignUp.dc.html)
+  Future<Map<String, dynamic>> registerUser({
+    required String fullName,
+    required String phone,
+    required String nationalId,
+  }) async {
+    final resp = await http.post(
+      Uri.parse('$userBaseUrl/api/v1/users/register'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'fullName': fullName,
+        'phone': phone,
+        'nationalId': nationalId,
+      }),
+    ).timeout(const Duration(seconds: 3));
+    if (resp.statusCode != 201 && resp.statusCode != 200) {
+      throw Exception('Registration failed: ${resp.body}');
+    }
+    return jsonDecode(resp.body) as Map<String, dynamic>;
+  }
+
+  /// Search marketplace catalog items (INV-3 Authority of Price)
+  Future<List<dynamic>> searchCatalog({String query = '', String? category}) async {
+    final uri = Uri.parse('$catalogBaseUrl/api/v1/catalog/search').replace(
+      queryParameters: {
+        if (query.isNotEmpty) 'q': query,
+        if (category != null && category != 'All') 'category': category,
+      },
+    );
+    final resp = await http.get(uri).timeout(const Duration(seconds: 3));
+    if (resp.statusCode != 200) throw Exception('Catalog search failed: ${resp.body}');
+    final decoded = jsonDecode(resp.body);
+    if (decoded is List) return decoded;
+    if (decoded is Map<String, dynamic> && decoded['items'] is List) {
+      return decoded['items'] as List<dynamic>;
+    }
+    return const [];
+  }
 
   /// Fetch public key for offline QR verification
   Future<String> fetchPublicKey() async {

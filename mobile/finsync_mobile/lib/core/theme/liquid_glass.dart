@@ -277,3 +277,87 @@ class LiquidGlassButton extends StatelessWidget {
     );
   }
 }
+
+class LiquidGlassNavItem {
+  final IconData icon;
+  final String label;
+
+  const LiquidGlassNavItem({required this.icon, required this.label});
+}
+
+/// Frosted Liquid Glass bottom navigation bar matching designs/*.dc.html (.tabs).
+class LiquidGlassBottomBar extends StatelessWidget {
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+  final List<LiquidGlassNavItem> items;
+
+  const LiquidGlassBottomBar({
+    super.key,
+    required this.currentIndex,
+    required this.onTap,
+    required this.items,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 14),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white.withValues(alpha: 0.14),
+                Colors.white.withValues(alpha: 0.06),
+              ],
+            ),
+            border: Border(
+              top: BorderSide(color: Colors.white.withValues(alpha: 0.24)),
+            ),
+          ),
+          child: Row(
+            children: [
+              for (int i = 0; i < items.length; i++)
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () => onTap(i),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: i == currentIndex
+                            ? FinSyncTheme.primary.withValues(alpha: 0.14)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            items[i].icon,
+                            size: 20,
+                            color: i == currentIndex ? FinSyncTheme.primary : FinSyncTheme.textMuted,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            items[i].label,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: i == currentIndex ? FontWeight.w700 : FontWeight.w400,
+                              color: i == currentIndex ? FinSyncTheme.primary : FinSyncTheme.textMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
